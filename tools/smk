@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+# Super Mario Kart recompilation workflow: compiler tool, regeneration, build, headless run.
+set -euo pipefail
+
+PROJECT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+if [[ "$(pwd -P)" != "$PROJECT" ]]; then
+    echo "Run tools/smk from the SMKDS project root." >&2
+    exit 2
+fi
+UPSTREAM="${SMK_UPSTREAM:-$PROJECT}"
+COMPILER="${SMK_COMPILER:-$UPSTREAM/snesrecomp-go}"
+ROM="${SMK_ROM:-$PROJECT/smk.sfc}"
+FIRMWARE="${SMK_DSP1:-$PROJECT/dsp1.bin}"
+ROM_SHA256=2ada8919688087be60a6a48cace8f877add60c45d2e5d09e2442faa55be62a49
+GEN="$PROJECT/build/gen"
+TOOL="$PROJECT/build/tool/v2regen"
+BUILD="${SMK_BUILD_DIR:-$PROJECT/build/headless}"
+JOBS="${SMK_JOBS:-8}"
+if [[ -L "$PROJECT/build" || -L "$PROJECT/build/go-cache" ]]; then
+    echo "SMKDS requires a local build directory and Go cache." >&2
+    exit 2
+fi
+export PYTHONDONTWRITEBYTECODE=1
+export GOCACHE="$PROJECT/build/go-cache"
+
+die() { echo "smk: $*" >&2; exit 1; }
+
+case "${1:-}" in
+  build|play|run|discover)
+    case "$BUILD" in /*) ;; *) BUILD="$PROJECT/${BUILD#./}" ;; esac
+    case "$BUILD/" in
+      */../*) die "SMK_BUILD_DIR cannot contain .." ;;
+      "$PROJECT/build/"*) ;;
+      *) die "SMK_BUILD_DIR must be under $PROJECT/build" ;;
+    esac
+    parent="$BUILD"
+    while [[ "$parent" != "$PROJECT" ]]; do
+      [[ ! -L "$parent" ]] || die "Build directory is a symlink: $parent"
+      parent="${parent%/*}"
+    done
+    ;;
+esac
+
+case "${1:-}" in
+  nds-test)
+    exec python3 "$PROJECT/tools/build_scene_nds.py" --upstream "$UPSTREAM" --jobs "$JOBS" "${@:2}"
+    ;;
+  nds-legacy)
+    exec python3 "$PROJECT/tools/build_nds.py" --upstream "$UPSTREAM" --embed-rom "${@:2}"
+    ;;
+  tool)
+    mkdir -p "$(dirname "$TOOL")"
+    (cd "$COMPILER" && go build -o "$TOOL" ./cmd/v2regen)
+    ;;
+  regen)
+    "$0" tool
+    [ "$(shasum -a 256 "$ROM" | cut -d' ' -f1)" = "$ROM_SHA256" ] || die "expected the USA v1.0 ROM at $ROM"
+    out="$PROJECT/build/gen.new"
+    rm -rf "$out" && mkdir -p "$out"
+    # Dynamic-dispatch targets seen at run time (tools/smk discover), fed back as roots.
+    OBSERVED_ARGS=()
+    for f in "${SMK_OBSERVED:-$PROJECT/observed}"/*.json; do
+      [ -f "$f" ] && OBSERVED_ARGS+=(--observed-dispatches "$f")
+    done
+    # The experimental flags are the set the DKC3 project runs with: stored handler
+    # targets as roots, parked WAI loops, resumable internal jump entries, and trap
+    # stubs for variants whose decode runs away.
+    "$TOOL" regen --rom "$ROM" --cfg-dir "$PROJECT/recomp" --out-dir "$out" \
+      --funcs-out "$out/funcs.h" --jobs "$JOBS" --compact-code \
+      --experimental-stored-targets --experimental-threaded-targets --experimental-parked-waits \
+      --experimental-internal-tails --allow-stubs "${OBSERVED_ARGS[@]}" "${@:2}"
+    # The DSP-1's program, translated from the player's firmware beside the game code.
+    "$TOOL" dsp1 --firmware "$FIRMWARE" --out "$out/dsp1_program.c"
+    rm -rf "$GEN" && mv "$out" "$GEN"   # generated C plus the generator's sidecar files
+    ;;
+  build)
+    cmake -S "$PROJECT" -B "$BUILD" -G Ninja -DSMK_GEN_DIR="$GEN" -DSNESRECOMP_GO_ROOT="$COMPILER" >/dev/null
+    ninja -C "$BUILD" -j "$JOBS" SMKHeadless
+    ;;
+  run)
+    frames="${2:-600}"
+    mkdir -p "$PROJECT/runs"
+    out="$PROJECT/runs/$(date +%Y%m%d-%H%M%S)-run"
+    mkdir "$out"
+    SMK_EDGE_LOG="$out/edges.log" "$BUILD/SMKHeadless" "$ROM" "$FIRMWARE" "$frames" "$out/final.ppm" \
+      >"$out/stdout.txt" 2>"$out/stderr.txt" && status=0 || status=$?
+    cat "$out/stdout.txt"; head -20 "$out/stderr.txt" >&2
+    echo "run: $out (exit $status)"
+    exit "$status"
+    ;;
+  shipping)
+    # The generator's compact shipping profile, as the DS build uses it: its own generated
+    # tree and build directory, tracing off. Run it with SMK_BUILD_DIR=build/shipping
+    # tools/smk run N and compare the summary line with the bring-up build's.
+    "$0" tool
+    cfg="$PROJECT/build/cfg-shipping"; out="$PROJECT/build/gen-shipping"
+    rm -rf "$cfg" "$out" && mkdir -p "$cfg" "$out"
+    cp "$PROJECT"/recomp/*.cfg "$cfg/" && printf '"shipping"\n' > "$cfg/compact-code.json"
+    OBSERVED_ARGS=()
+    for f in "${SMK_OBSERVED:-$PROJECT/observed}"/*.json; do
+      [ -f "$f" ] && OBSERVED_ARGS+=(--observed-dispatches "$f")
+    done
+    "$TOOL" regen --rom "$ROM" --cfg-dir "$cfg" --out-dir "$out" \
+      --funcs-out "$out/funcs.h" --jobs "$JOBS" --compact-code \
+      --experimental-stored-targets --experimental-threaded-targets --experimental-parked-waits \
+      --experimental-internal-tails --allow-stubs "${OBSERVED_ARGS[@]}"
+    "$TOOL" dsp1 --firmware "$FIRMWARE" --out "$out/dsp1_program.c"
+    cmake -S "$PROJECT" -B "$PROJECT/build/shipping" -G Ninja -DSNESRECOMP_GO_ROOT="$COMPILER" \
+      -DSMK_SHIPPING=ON -DSMK_GEN_DIR="$out" >/dev/null
+    ninja -C "$PROJECT/build/shipping" -j "$JOBS" SMKHeadless
+    ;;
+  play)
+    # A window to play in. The session's input is recorded as a script beside its logs, so a
+    # run that stops on missing code can be replayed: SMK_INPUT_SCRIPT=<that file> tools/smk discover
+    cmake -S "$PROJECT" -B "$BUILD" -G Ninja -DSMK_GEN_DIR="$GEN" -DSNESRECOMP_GO_ROOT="$COMPILER" >/dev/null
+    ninja -C "$BUILD" -j "$JOBS" SMKPlay || die "no SMKPlay target: install SDL2 (pkg-config sdl2)"
+    mkdir -p "$PROJECT/runs"
+    out="$PROJECT/runs/$(date +%Y%m%d-%H%M%S)-play"
+    mkdir "$out"
+    SMK_RECORD="$out/input.txt" "$BUILD/SMKPlay" "$ROM" "$FIRMWARE" ${2:+"$2"} \
+      >"$out/stdout.txt" 2>"$out/stderr.txt" && status=0 || status=$?
+    cat "$out/stdout.txt"; head -20 "$out/stderr.txt" >&2
+    echo "play: $out (exit $status); input recorded in $out/input.txt"
+    exit "$status"
+    ;;
+  discover)
+    # Run until a dynamic dispatch lands on code the generator has not seen, record the
+    # run's dispatch targets as observed roots, regenerate, rebuild, and repeat.
+    frames="${2:-3000}"; rounds="${3:-40}"
+    OBS="${SMK_OBSERVED:-$PROJECT/observed}"
+    mkdir -p "$OBS" "$PROJECT/runs"
+    for round in $(seq 1 "$rounds"); do
+      out="$PROJECT/runs/$(date +%Y%m%d-%H%M%S)-discover-$round"
+      mkdir "$out"
+      SNESRECOMP_TRACE_FILE="$out/trace.jsonl" SNESRECOMP_TRACE_CHANNELS=dispatch \
+        "$BUILD/SMKHeadless" "$ROM" "$FIRMWARE" "$frames" "$out/final.ppm" \
+        >"$out/stdout.txt" 2>"$out/stderr.txt" && status=0 || status=$?
+      summary="$(head -1 "$out/stdout.txt" | cut -d' ' -f1-5)"
+      if [ "$status" = 0 ]; then echo "round $round: clean run ($summary)"; exit 0; fi
+      # A miss at an indirect call or jump reports "trapped:"; one at a return whose address
+      # was dropped or rewritten reports a dispatch-miss runtime error. Both name the target.
+      trap_line="$(grep -m1 -E '^(trapped|runtime error 3):' "$out/stderr.txt" || true)"
+      echo "round $round: $summary ${trap_line:-$(head -1 "$out/stderr.txt")}"
+      [ -n "$trap_line" ] || { echo "stopped on a failure that is not a missing dispatch target: $out"; exit 1; }
+      next="$OBS/observed-$(printf '%03d' $(( $(ls "$OBS" | wc -l) + 1 ))).json"
+      "$TOOL" dispatch-census --trace "$out/trace.jsonl" --rom "$ROM" --out-analysis "$next" \
+        >"$out/census.txt" 2>&1 || { echo "census failed: $out/census.txt"; exit 1; }
+      "$0" regen >"$out/regen.log" 2>&1 || { echo "regen failed: $out/regen.log"; exit 1; }
+      "$0" build >"$out/build.log" 2>&1 || { echo "build failed: $out/build.log"; exit 1; }
+    done
+    echo "stopped after $rounds rounds"
+    exit 1
+    ;;
+  *)
+    cat <<'USAGE'
+usage: tools/smk <command>
+  nds-test [flags] build the single-screen 4 MiB cartridge with the local ROM embedded
+  nds-legacy [flags] use the expanded-memory or unpacked development builder
+  tool            build v2regen from the compiler checkout
+  regen [flags]   regenerate build/gen/ (including funcs.h) from smk.sfc
+  build           configure and compile build/headless/SMKHeadless
+  run [frames]    one headless run into a new runs/ directory (needs dsp1.bin)
+  shipping        generate and build the shipping profile into build/shipping
+  play [frames]   open a window and play; arrows, Z=B X=A A=Y S=X Q=L W=R, Return=Start,
+                  right Shift=Select, Tab=fast, Escape=quit; a game controller also works
+  discover [frames [rounds]]  loop: run, record missing dispatch targets, regen, build
+USAGE
+    ;;
+esac

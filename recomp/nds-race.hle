@@ -1,0 +1,58 @@
+# Conditional replacements for native, 16-bit race entries. Keep decoded fallbacks.
+hle_func_if C128 SmkSprite SmkSpriteReady source
+hle_func_if C7BA SmkProject SmkProjectReady source
+hle_func_if C7F2 SmkProject SmkProjectReady source
+hle_func_if C836 SmkClip SmkClipReady source
+hle_func_if CA64 SmkReadProjection SmkReadProjectionReady source
+hle_func_if A4D0 SmkVector SmkVectorReady source
+hle_func_if FA5A SmkSurface SmkSurfaceReady source
+hle_func_if 879A SmkMove SmkMoveReady source
+hle_func_if 890D SmkZone SmkZoneReady source
+hle_func_if F930 SmkGround SmkGroundReady source
+hle_func_if C730 SmkSelect SmkSelectReady source
+hle_func_if 8E01 SmkVramQueue SmkVramQueueReady source
+hle_func_if C70D SmkSelect SmkSelectReady source
+hle_func_if 8F82 SmkUnchanged SmkUnchangedReady source
+hle_func_if 83C9 SmkPalette SmkPaletteReady source
+hle_func_if AF8F SmkHeading SmkHeadingReady source
+hle_func_if CCA1 SmkDisplay SmkDisplayReady source
+hle_func_if AD48 SmkOpponent SmkOpponentReady source
+hle_func_if E509 SmkObjectView SmkObjectViewReady source
+hle_func_if 861A SmkCamera SmkCameraReady source
+hle_func_if 8621 SmkCamera SmkCameraReady source
+# The two display loops need public restart points at the merge step.
+func bank_80_BAE9 BAE9
+func bank_80_BB7E BB7E
+hle_func_if BAE9 SmkWalk SmkWalkReady source
+hle_func_if BB7E SmkWalk SmkWalkReady source
+hle_func_if B1BE SmkHandling SmkHandlingReady source
+hle_func_if AD5E SmkPace SmkPaceReady source
+# Resume the update loop immediately after the last processed kart.
+func bank_80_A2C4 A2C4 entry_mx:0,0
+hle_func_if A2A3 SmkGrid SmkGridReady source
+hle_func_if 8E60 SmkScan SmkScanReady source
+hle_func_if 8E91 SmkScan SmkScanReady source
+hle_func_if 8EED SmkUnchanged SmkUnchangedReady source
+hle_func_if 877B SmkKarts SmkKartsReady source
+hle_func_if 801F SmkRaster SmkRasterReady source
+hle_func_if F8F8 SmkTimers SmkTimersReady source
+hle_func_if F64E SmkTilePlan SmkTilePlanReady source
+hle_func_if F68D SmkTileDma SmkTileDmaReady source
+hle_func_if BC1C SmkIcon SmkIconReady source
+hle_func_if BC7E SmkIcon SmkIconReady source
+hle_func_if BC86 SmkIcon SmkIconReady source
+hle_func_if BC8B SmkIcon SmkIconReady source
+hle_func_if BD56 SmkIcon SmkIconReady source
+hle_func_if BD5E SmkIcon SmkIconReady source
+hle_func_if BD66 SmkIcon SmkIconReady source
+hle_func_if BD6E SmkIcon SmkIconReady source
+hle_func_if BD76 SmkIcon SmkIconReady source
+hle_func_if 8ABB SmkPrimary SmkPrimaryReady source
+# Visible-object continuations and distance-based sprite lists.
+hle_func_if C91C SmkVisible SmkVisibleReady source
+hle_func_if CD1C SmkVisible SmkVisibleReady source
+hle_func_if C2E5 SmkShape SmkShapeReady source
+hle_func_if CCD2 SmkShape SmkShapeReady source
+hle_func_if C309 SmkShape SmkShapeReady source
+hle_func_if C3C4 SmkShape SmkShapeReady source
+hle_func_if C45E SmkShape SmkShapeReady source

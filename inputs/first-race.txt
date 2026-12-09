@@ -1,0 +1,11 @@
+# Title -> 1P GAME -> MARIOKART GP -> 50cc -> OK -> driver -> OK -> cup -> OK -> race,
+# taking the default choice on every menu. Menus accept on B. The first menu opens with
+# its cursor on 2P GAME, so one UP comes before the pulses that walk the rest.
+# From frame 3000 hold B (accelerate) and weave a little.
+# Format: start end BUTTON[+BUTTON...] [period duty]
+300 304 B
+340 344 UP
+380 3000 B 40 4
+3000 100000 B
+3600 100000 LEFT 240 30
+3720 100000 RIGHT 240 30

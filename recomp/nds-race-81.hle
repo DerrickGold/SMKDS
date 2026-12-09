@@ -1,0 +1,17 @@
+# Wide race display helpers running with DB = $81.
+hle_func_if 8200 SmkLayout SmkLayoutReady source
+hle_func_if 82E8 SmkDepth SmkDepthReady source
+hle_func_if 82E1 SmkDepth SmkDepthReady source
+hle_func_if 82CF SmkDepth SmkDepthReady source
+hle_func_if 8328 SmkDepth SmkDepthReady source
+hle_func_if 81C4 SmkView SmkViewReady source
+hle_func_if 81C9 SmkView SmkViewReady source
+hle_func_if 8179 SmkHide SmkHideReady source
+# Guarded broad-phase tests. Keep close contacts in the game.
+hle_func_if 9751 SmkPairs SmkPairsReady source
+hle_func_if 96E3 SmkNearby SmkNearbyReady source
+# Race status sprites, tile transfer and both perspective tables.
+hle_func_if BA4A SmkHudTiles SmkHudTilesReady source
+hle_func_if BAC9 SmkHudDigits SmkHudDigitsReady source
+hle_func_if B964 SmkClock SmkClockReady source
+hle_func_if FA61 SmkPerspective SmkPerspectiveReady source

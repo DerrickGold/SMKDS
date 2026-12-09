@@ -1,0 +1,25 @@
+# Player-supplied files: never committed.
+*.sfc
+*.smc
+dsp1*.bin
+dsp1*.rom
+# Generated.
+/gen/
+/build/
+/runs/
+/recomp/funcs.h
+.DS_Store
+__pycache__/
+
+# Local performance and replay research.
+/docs/optimization-census/
+/docs/OPTIMIZATION-CENSUS.md
+*.nds
+*.nds.sha256
+*.zip
+*.sav
+*.srm
+*.dsv
+*.img
+*.rec
+*.bin
