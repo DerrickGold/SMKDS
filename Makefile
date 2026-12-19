@@ -63,7 +63,7 @@ run: debug
 clean:
 	@rm -rf build/.nds-tmp build/go-cache
 	@rm -f build/debug/SMKDS.nds build/debug/SMKDS.build.json build/debug/SMKDS.arm9.nm build/debug/SMKDS.arm7.nm build/debug/build.log \
-		build/release/SMKDS-v0.1.0.zip build/release/SMKDS.nds.sha256 \
+		build/release/SMKDS-v0.2.0.zip build/release/SMKDS.nds.sha256 \
 		build/release/SMKDS.nds build/release/SMKDS.build.json build/release/SMKDS.arm9.nm build/release/build.log
 
 help:

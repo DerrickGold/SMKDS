@@ -14,7 +14,7 @@ from nds_paths import prepare_output, scratch_dir
 
 import build_nds
 import dsp1_math
-from nds_build_manifest import check_no_game_hooks, check_race_hle, validate_scene_generation
+from nds_build_manifest import check_course_dispatch, check_no_game_hooks, check_race_hle, validate_scene_generation
 
 GAME = build_nds.ROOT
 ROOTS = {0x8080BA: 'title', 0x8080DE: 'results', 0x808190: 'menu'}
@@ -916,6 +916,8 @@ def main():
         # Keep a local map for testing the exact player. It is never packaged.
         image = cartridge.parent / 'build/game/game.elf'
         table = subprocess.check_output(['arm-none-eabi-nm', '-n', '-S', image], text=True)
+        result['course_dispatch'] = check_course_dispatch(
+            (GAME/'smk.sfc').read_bytes(), cartridge.read_bytes(), table)
         if not args.game_hle:
             check_no_game_hooks(GAME/'recomp/nds-race.hle', generated_src, table)
             if result['features']['sound_delay']:

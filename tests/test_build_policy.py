@@ -3,6 +3,7 @@ import json
 import hashlib
 from argparse import Namespace
 from pathlib import Path
+import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -17,12 +18,41 @@ from build_scene_nds import (DTCM_SECONDARY_COUNT, ITCM_HANDLER_COUNT, can_reuse
                              hardware_trace_flags, index_banks, partition_files, plan_itcm, trial_environment,
                              parse_scene_args, resolve_scene_profile, scene_memory_layout,
                              validate_executor_placement, validate_runtime_layout)
-from nds_build_manifest import (check_guest_level, check_no_game_hooks, check_race_hle,
+from nds_build_manifest import (check_course_dispatch, check_guest_level, check_no_game_hooks, check_race_hle,
                                 race_hle_entries, validate_scene_generation)
 from nds_build_manifest import effective_policy, generation_evidence, itcm_report, linked_memory
 
 
 class BuildPolicyTests(unittest.TestCase):
+    def test_course_dispatch_checks_linked_16bit_targets(self):
+        rom = bytearray(0x80000)
+        struct.pack_into('<11H', rom, 0xdd35, *range(10, -1, -1))
+        for base in (0xe0bc, 0xe0d8, 0xe2c3, 0xe3bc, 0xe3d8, 0xe582, 0xe63c, 0xe716, 0xed2b):
+            struct.pack_into('<13H', rom, base, 0xc309, 0xdd35, *([0xf000] * 11))
+        # The two interior entry points each appear in just one distance band.
+        struct.pack_into('<H', rom, 0xe716 + 4 + 2*4, 0xf002)
+        struct.pack_into('<H', rom, 0xe3bc + 4 + 2*10, 0xf004)
+        struct.pack_into('<3H', rom, 0xf000, 0xbc8b, 0xbc93, 0xbc0f)
+        struct.pack_into('<6H', rom, 0xe1b5, *([0xe1e0] * 6))
+        for base in (0xd746, 0xd786, 0xd7c6, 0xd806, 0xd885, 0xd8f9):
+            struct.pack_into('<8H', rom, 0x40000 + base, 0, 1, 1, 1, 0, 2, 2, 2)
+        cart = bytearray(0x300)
+        struct.pack_into('<4I', cart, 0x20, 0x200, 0, 0x02000000, 0x100)
+        targets = (0x80bc0f, 0x80bc8b, 0x80bc93, 0x80e1e0, 0x840001, 0x840002)
+        symbols = f'02000010 {20*len(targets):08x} R g_dispatch_table\n'
+        for i, pc in enumerate(targets):
+            struct.pack_into('<5I', cart, 0x210 + 20*i, pc, 1, 1, 1, 1)
+        self.assertEqual(check_course_dispatch(rom, cart, symbols),
+                         dict(sprite_slots=99, object_states=6, sound_slots=36, unique_targets=len(targets)))
+        for i in range(len(targets)):
+            with self.subTest(pc=targets[i]):
+                broken = cart.copy()
+                struct.pack_into('<I', broken, 0x210 + 20*i + 4, 0)
+                with self.assertRaisesRegex(ValueError, f'{targets[i] & 0xffff:04X}'):
+                    check_course_dispatch(rom, broken, symbols)
+        with self.assertRaisesRegex(ValueError, 'bounds'):
+            check_course_dispatch(rom, cart[:0x230], symbols)
+
     def test_dsp_math_all_words_without_firmware(self):
         with TemporaryDirectory() as folder:
             words = dsp1_math.compile_words(Path(folder))

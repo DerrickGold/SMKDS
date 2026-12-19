@@ -16,7 +16,7 @@ import (
 const (
 	releaseDir = "build/release"
 	player     = "SMKDS.nds"
-	bundle     = "SMKDS-v0.1.0.zip"
+	bundle     = "SMKDS-v0.2.0.zip"
 )
 
 // Each scene has one contiguous executable image per 24 KiB slot.

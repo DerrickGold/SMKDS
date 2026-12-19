@@ -7,7 +7,7 @@ in this checkout, including its Go cache, generated sources and scratch files.
 ## Setup
 
 1. Install GNU Make, Bash, a host C11 compiler available as `cc`, Python 3.10 or later, Go 1.27.4 or later, and the BlocksDS SDK with Wonderful’s ARM toolchain. The default root is `/opt/wonderful`. Set `WONDERFUL_TOOLCHAIN` before invoking Make if it lives elsewhere.
-2. Run `git submodule update --init --recursive`. The gitlinks select the tested [compiler](https://github.com/DerrickGold/snesrecomp-go/tree/952fe290143322944280f86c4df008bee9acb548) and [DS platform](https://github.com/DerrickGold/snesrecomp-nds/tree/f819ea845e1ae32be29eb2d5af13db3bc8e9fe0e).
+2. Run `git submodule update --init --recursive`. The gitlinks select the tested [compiler](https://github.com/DerrickGold/snesrecomp-go/tree/1e2d28abc35482dd224443dc5d8549fff5703e76) and [DS platform](https://github.com/DerrickGold/snesrecomp-nds/tree/f819ea845e1ae32be29eb2d5af13db3bc8e9fe0e).
 3. Place your own `smk.sfc` and `dsp1.bin` at the project root. The build checks both files before generation.
 
 | Input | Size | SHA-256 |
@@ -86,13 +86,31 @@ The symbol map beside the cartridge is for local testing.
 
 Some experimental combinations exceed the retail memory budget. The
 `observed/` files are dispatch targets used during generation. Keep them
-in the checkout. In the v0.1.0 build, the final generation pass reported 812 unresolved
-indirect sites and four variants over the decode budget. These counts
-describe the generated source before the final link. They do not measure
-how often a player reaches those paths. An unhandled entry can stop
-execution because there is no fallback CPU interpreter.
+in the checkout. The final generation pass in `build/release/build.log`
+reports unresolved indirect sites and variants over the decode budget.
+The v0.2.0 release logged 834 unresolved indirect sites and four
+over-budget variants. These are static counts. They do not measure how
+often a player reaches those paths. An unhandled entry can stop execution
+because there is no fallback CPU interpreter.
 
 ## Checks and release files
+
+Both targets also check the linked ARM9 dispatch table against the US ROM.
+The `course_dispatch` section in `SMKDS.build.json` counts 99 sprite slots,
+six object states and 36 sound slots. These tables include destinations
+that the first-race replay never reaches. The check requires a 16-bit
+accumulator and index entry for each callback. It does not cover every
+indirect jump in the game.
+
+If the player halts, capture the bottom screen before restarting. The
+source and target are SNES addresses. The address printed after `exit`
+is the DS error handler. For example, the Ghost Valley sprite selector
+at `$80:C322` can jump to `$80:BC93` inside a shared routine. The pinned
+compiler follows the distance table to discover both `$80:BC93` and
+`$80:BC0F`. Keep the separate Bowser Castle object entries in
+`recomp/bank80.cfg` and the sound tables in `recomp/bank84.cfg`.
+The final cartridge check covers all three groups regardless of how
+the compiler discovered each target.
 
 The host checks below need no game or firmware files.
 
@@ -110,14 +128,33 @@ python3 tools/check_stock_race.py --runner /path/to/melonds-stock --recording /p
 python3 tools/check_stock_race.py --runner /path/to/melonds-stock --recording /path/to/race-finish.rec --rear-view
 ```
 
+### Course transition regression
+
+The first-race recording ends in Donut Plains 1. To exercise the reported
+failure, run 50cc Mushroom Cup through round two, qualify, and continue
+through results. Verify that Ghost Valley 1 reaches the starting grid
+and racers move after the countdown. Check Bowser Castle 1 and the last
+race separately. Use the release cartridge with an external ROM.
+
+For a shorter emulator check, select round index 1 at the course resolver
+(`$81:EC47`) by setting WRAM `$0152` before it reads the index. Advance
+the human lap byte `$10C1` to `$84` just before crossing the line. Once
+the player finishes, advance the other karts' lap bytes at intervals of
+`$100`. Allow results and the next course to run normally. Verify that
+`$0152` changes from 1 to 2 and `$0124` changes from `$13` to `$10`.
+These adjustments belong only in the emulator. Keep both recorded
+camera comparisons free of course and lap adjustments.
+
+### Packaging
+
 For release, `tools/release` checks the retail memory layout and external
 ROM path, verifies the packed instructions and scene archive in NitroFS,
 and rejects embedded dumps and diagnostic builds. It packages an explicit
-list of files. The shareable artifacts are `SMKDS-v0.1.0.zip` and
+list of files. The shareable artifacts are `SMKDS-v0.2.0.zip` and
 `SMKDS.nds.sha256`. Verify them together with the cartridge.
 
 ```sh
 cd build/release
 shasum -a 256 -c SMKDS.nds.sha256
-unzip -t SMKDS-v0.1.0.zip
+unzip -t SMKDS-v0.2.0.zip
 ```

@@ -3,6 +3,7 @@
  * NEC uPD77C25; its program is translated to C at build time from the player's firmware. */
 #include <stdio.h>
 #include <stdlib.h>
+#include <nds/arm9/console.h>
 
 #include "snesds.h"
 #include "snesds_replay.h"
@@ -38,14 +39,36 @@ volatile uint32_t g_smk_last_pc;
 volatile uint32_t g_smk_dispatch_source;
 volatile uint32_t g_smk_failure;
 
+__attribute__((noreturn, cold))
+static void ReportFailure(unsigned code, const char *reason, const SrRunnerEvent *event)
+{
+    g_smk_failure = code;
+    g_smk_last_pc = event ? event->pc24 : s_resume_pc;
+    if (event) g_smk_dispatch_source = event->source_pc24;
+
+    // The stats panel leaves only two scrollable lines. Give the report
+    // the whole bottom screen so the platform's abort footer cannot erase it.
+    consoleSetWindow(NULL, 0, 0, 32, 24);
+    consoleClear();
+    printf("SMKDS halted  code %u\n%s\nFrame %lu\n", code, reason, (unsigned long)g_smk_frame);
+    if (event) {
+        printf("Runtime %u  %s\n", (unsigned)event->error_code, event->label ? event->label : "");
+        printf("Source %06lx  Target %06lx\n", (unsigned long)event->source_pc24,
+               (unsigned long)event->pc24);
+    }
+    printf("Resume %06lx\n", (unsigned long)s_resume_pc);
+    printf("A %04x  X %04x  Y %04x\nS %04x  DB %02x  M%u X%u\n",
+           g_cpu.A, g_cpu.X, g_cpu.Y, g_cpu.S, g_cpu.DB, g_cpu.m_flag, g_cpu.x_flag);
+    printf("Cup %u  Round %u  Track %02x\n",
+           1u + g_ram[0x150], 1u + g_ram[0x152], g_ram[0x124]);
+    fflush(stdout);
+    abort();
+}
+
 __attribute__((noreturn))
 static void Fail(unsigned code, const char *reason)
 {
-    g_smk_failure = code;
-    g_smk_last_pc = s_resume_pc;
-    fprintf(stderr, "SMK frame %lu PC %06lx: %s\n",
-            (unsigned long)g_smk_frame, (unsigned long)s_resume_pc, reason);
-    abort();
+    ReportFailure(code, reason, NULL);
 }
 
 static void Observe(void *data, SrRunnerHandle *runner, const SrRunnerEvent *event)
@@ -53,9 +76,7 @@ static void Observe(void *data, SrRunnerHandle *runner, const SrRunnerEvent *eve
     (void)data;
     (void)runner;
     if (event->type != SR_EVENT_ERROR) return;
-    g_smk_dispatch_source = event->source_pc24;
-    s_resume_pc = event->pc24;
-    Fail(10, "runtime dispatch error");
+    ReportFailure(10, "SNES runtime error", event);
 }
 
 static void Suspend(void *unused)

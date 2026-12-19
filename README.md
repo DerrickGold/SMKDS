@@ -5,20 +5,24 @@ DS Lite. It runs in 4 MiB of RAM. The top screen shows the race and course
 map together. Press **X** to swap the map for a rear view. The lower screen
 shows performance and memory use.
 
-[Download v0.1.0](https://github.com/DerrickGold/SMKDS/releases/tag/v0.1.0) · [Release notes](RELEASE.md) · [Build guide](https://github.com/DerrickGold/SMKDS/blob/main/BUILDING.md)
+[Download v0.2.0](https://github.com/DerrickGold/SMKDS/releases/tag/v0.2.0) · [Release notes](RELEASE.md) · [Build guide](https://github.com/DerrickGold/SMKDS/blob/main/BUILDING.md)
 
 | Title | Driver selection | Mario Circuit 1 |
 |:---:|:---:|:---:|
 | ![Title screen](screenshots/title.png) | ![Driver selection grid](screenshots/drivers.png) | ![Grand Prix race with the map below](screenshots/race.png) |
 
 [See rear view and the lower performance panel](screenshots/both-screens.png).
-These are native-resolution captures from melonDS. The counters show
+These native-resolution screenshots are from v0.1.0 in melonDS. The counters show
 emulator performance. Real hardware can run slower, especially with the
 rear view active.
 
+**v0.2.0** fixes a crash when the Mushroom Cup advances from Donut
+Plains 1 to Ghost Valley 1. To upgrade, replace `SMKDS.nds` and keep
+your existing `smk.sfc`.
+
 ## Play on a DS
 
-1. Extract **`SMKDS-v0.1.0.zip`** and copy **`SMKDS.nds`** to a DLDI-compatible flashcart.
+1. Extract **`SMKDS-v0.2.0.zip`** and copy **`SMKDS.nds`** to a DLDI-compatible flashcart.
 2. Put your own headerless US v1.0 cartridge dump beside it as **`smk.sfc`**. That’s the only extra file you need to play.
 3. Launch **`SMKDS.nds`**, allow time for sound to load, then choose **1P GAME** and **MARIOKART GP**. Only one controller is connected.
 
@@ -46,7 +50,7 @@ insufficient.
 
 - This is a single-player preview. Records and progress do not persist across launches.
 - The port crops each half of the SNES picture to 96 lines. The course uses hardware Mode 7 rendering with tile-zero fill at the edges. Some color effects and track edges can differ from the SNES.
-- The [release notes](RELEASE.md) describe the tested race. Other drivers, later cups and a full playthrough still need testing. An unhandled code path can halt the game.
+- The [release notes](RELEASE.md) describe the tested races and course transitions. Other drivers, later cups and a full playthrough still need testing. An unhandled code path can halt the game.
 
 When [reporting an issue](https://github.com/DerrickGold/SMKDS/issues), include
 your DS model and flashcart or emulator, the cup, course, driver and camera

@@ -3,6 +3,55 @@ from hashlib import sha256
 from pathlib import Path
 import json
 import re
+import struct
+
+
+def check_course_dispatch(rom, cartridge, symbols):
+    """Check the indirect course callbacks against the final ARM9 dispatch table."""
+    # US HiROM, bank $80. $C309 walks the distance ladder at $DD35 down
+    # to zero. Each slot points to a sprite record whose first word is
+    # the actual destination of JMP ($0000,X) at $C322.
+    def word(offset):
+        return struct.unpack_from('<H', rom, offset)[0]
+
+    targets = set()
+    descriptors = (0xe0bc, 0xe0d8, 0xe2c3, 0xe3bc, 0xe3d8, 0xe582, 0xe63c, 0xe716, 0xed2b)
+    if len(rom) < 0x50000 or any(word(0xdd35 + 2*i) == 0 for i in range(10)) or word(0xdd49):
+        raise ValueError('Unexpected course distance ladder')
+    for base in descriptors:
+        if word(base) != 0xc309 or word(base+2) != 0xdd35:
+            raise ValueError(f'Unexpected course sprite descriptor at $80:{base:04X}')
+        for i in range(11):
+            targets.add(word(word(base + 4 + 2*i)))
+    # $E2AB uses absolute X to call one of six object states.
+    for i in range(6):
+        targets.add(word(0xe1b5 + 2*i))
+
+    targets = {0x800000 | pc for pc in targets}
+
+    # Bank $84 sound selectors have two groups separated by a null slot.
+    # Both groups can be reached, e.g. from the object handler at $80:E21F.
+    for base in (0xd746, 0xd786, 0xd7c6, 0xd806, 0xd885, 0xd8f9):
+        for slot in (1, 2, 3, 5, 6, 7):
+            targets.add(0x840000 | word(0x40000 + base + 2*slot))
+
+    # The DS dense DispatchEntry is a PC followed by four 32-bit pointers.
+    # These sites run with 16-bit accumulator and indexes (variant zero).
+    match = re.search(r'^([\da-fA-F]+)\s+([\da-fA-F]+)\s+\w\s+g_dispatch_table$', symbols, re.M)
+    if not match or len(cartridge) < 0x30:
+        raise ValueError('Missing ARM9 course dispatch table')
+    address, size = (int(group, 16) for group in match.groups())
+    offset, _, load, length = struct.unpack_from('<4I', cartridge, 0x20)
+    start = offset + address - load
+    entry = struct.Struct('<5I')
+    if (address < load or start + size > offset + length or offset + length > len(cartridge)
+            or not size or size % entry.size):
+        raise ValueError('Invalid ARM9 course dispatch table bounds')
+    live = {pc for pc, m0x0, *_ in entry.iter_unpack(cartridge[start:start+size]) if m0x0}
+    missing = sorted(targets - live)
+    if missing:
+        raise ValueError('Missing M0X0 course callbacks: ' + ', '.join(f'${pc >> 16:02X}:{pc & 0xffff:04X}' for pc in missing))
+    return dict(sprite_slots=len(descriptors)*11, object_states=6, sound_slots=36, unique_targets=len(targets))
 
 
 def startup_upload_kind(source):
