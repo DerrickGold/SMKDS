@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <nds/arm9/console.h>
+#include <string.h>
 
 #include "snesds.h"
 #include "snesds_replay.h"
@@ -14,6 +15,11 @@
 #if !SMK_CROP_LCD
 #include <nds/arm9/input.h>
 #include "race_options.h"
+#include "race_sky.h"
+#if SMK_FINISH_PREFETCH
+#include "finish_prefetch.h"
+static SmkFinishHints s_finish;
+#endif
 static SmkRaceOptions s_race_options;
 #endif
 #endif
@@ -52,7 +58,12 @@ bool SnesDs_SplitViews(SnesDsViews *views)
 #if SMK_CROP_LCD
     return SmkRaceViews(g_ram, views);
 #else
-    return SmkOptionsViews(&s_race_options, g_ram, views);
+#if SMK_FINISH_PREFETCH
+    SmkFinishPrefetch(&s_finish, g_ram);
+#endif
+    if (!SmkOptionsViews(&s_race_options, g_ram, views)) return false;
+    SmkSetSky(g_ram, views);
+    return true;
 #endif
 }
 #endif
@@ -206,6 +217,10 @@ _Static_assert(SNESDS_STOCK_ROM_CACHE2_ADDR + SNESDS_STOCK_ROM_CACHE2_SIZE <=
 _Static_assert(SNESDS_STOCK_ROM_CACHE2_ADDR >= 0x023f4000u, "ROM cache overlaps stack");
 #endif
 
+#if SNESRECOMP_APU_IPL_BYTES && !defined(SMK_DISABLE_STARTUP_HLE) && !SNESDS_VIDEO_SW && !SNESDS_VIDEO_DUAL_SCREEN
+#include "loading.h"
+#endif
+
 static void RunFrame(void)
 {
 #ifdef SMK_DTCM_STACK_PROBE
@@ -225,6 +240,9 @@ static void RunFrame(void)
         Interrupt(s_nmi_vector, SR_INTERRUPT_NMI);
         ++g_smk_nmis;
     }
+#ifdef SMK_LOADING_BAR
+    if (!g_smk_frame) SmkLoadingEnd();
+#endif
     ++g_smk_frame;
     g_smk_last_pc = s_resume_pc;
 }
@@ -320,6 +338,9 @@ static bool Boot(void)
     s_game_sp = SnesDs_CoroutinePrepare(stack, size, Mainline);
 #endif
     SnesDs_ReplayOpen(&s_replay, "nitro:/replay.rec", SNESDS_REPLAY_DENSE);
+#ifdef SMK_LOADING_BAR
+    if (s_game_sp) SmkLoadingStart();
+#endif
     return s_game_sp != NULL;
 }
 
@@ -332,10 +353,12 @@ static uint32_t Pad(uint32_t live, uint32_t frame)
 #endif
 #if SNESDS_VIDEO_SPLIT_LCD && !SMK_CROP_LCD
     // The host already scans the SDK packet once per guest frame.
-    if ((keysDown() & KEY_TOUCH) && SmkRaceActive(g_ram)) {
-        touchPosition pen;
-        touchRead(&pen);
-        SmkRaceTap(&s_race_options, pen.px, pen.py);
+    if ((keysHeld() | keysUp()) & KEY_TOUCH) {
+        touchPosition pen = {0};
+        const bool first = (keysDown() & KEY_TOUCH) != 0;
+        if (first) touchRead(&pen);
+        SmkRacePen(&s_race_options, SmkRaceActive(g_ram), (keysHeld() & KEY_TOUCH) != 0,
+                   first, pen.px, pen.py);
     }
 #endif
     return SnesDs_ReplayPad(&s_replay, frame, live);
@@ -399,6 +422,9 @@ static bool StartupUpload(CpuState *cpu, uint32_t pc, uint16_t address, uint8_t 
         const uint8_t token = (uint8_t)(cpu->A + reply.count);
         cpu->Y = (uint16_t)(cpu->Y + reply.count);
         cpu->X = (uint16_t)(cpu->X - reply.count);
+#ifdef SMK_LOADING_BAR
+        SmkLoadingProgress((bank - 0x82u) * 0x8000u + cpu->Y);
+#endif
         cpu->A = (uint16_t)(bytes[reply.count] << 8 | token);
         /* The skipped JSR has already left the same return word on the
          * guest stack on entry to this loop. REP/SEP captured the successful

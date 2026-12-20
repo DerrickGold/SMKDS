@@ -49,24 +49,67 @@ SMK_UPSTREAM="$PWD/.." make debug RACE_LCD=dual
 Select 1P GAME and a Grand Prix. The top LCD carries the forward camera
 and HUD. X switches the bottom LCD between the course map and rear view.
 The game handles the button through its usual input path. Menus and
-results use the ordinary top view. The performance panel is disabled
-in both split layouts. A fatal report restores the bottom console.
+results use the ordinary top view. The dual build offers live statistics
+through Debug. The crop comparison leaves statistics disabled.
+
+### Dual-screen scenery
+
+Only the full-height forward and rear cameras use the extended sky.
+The course map, Single setting, cropped comparison, menus and results
+keep their original layout. The horizon remains at row 68. The sky uses
+a short tiled gradient above the existing panorama. Two native tile
+layers let the scenery keep its original size and horizontal scroll.
+
+| Scenery | Forward lift in pixels | Rear lift in pixels |
+|---|---:|---:|
+| Koopa Beach clouds | 10 | 16 |
+| Ghost Valley ghosts | 17 | 22 |
+| Choco Island clouds | 16 | 22 |
+| Mario Circuit clouds | 10 | 16 |
+| Donut Plains clouds | 9 | 16 |
+| Rainbow Road stars | 22 | 26 |
+| Vanilla Lake snowbanks | 0 | 0 |
+| Bowser Castle arches | 36 | 36 |
+
+`port/race_sky.h` selects the palette and offsets from the course ID.
+Rainbow Road stays blue above the stars and fades toward the road.
+Bowser Castle keeps the 14-pixel stone band at the top. The straight
+pillars extend over the orange sky. Their bases and the mountains
+remain at their original heights.
+For the three themes that mix clouds with scenery, the port separates
+them in display memory. It uses the lower half of the paired text map
+and four spare character slots for Choco Island's masked clouds.
+The game still owns its original maps, graphics and palettes.
+
+### Startup
+
+The normal build shows a top-screen loading bar during the initial audio
+transfer. It follows the upload cursor as the ARM7 acknowledges packets.
+The scalar and automatic upload experiments bypass the manual progress
+callback. Stock packet uploads use the platform's guarded multibyte IPL
+handshake where available. Other transfers keep their usual polling path.
 
 ### Touch controls in the dual build
 
-Tap the map or rear view anywhere to open Race Options. Tap a row
-to change its setting. Holding the stylus down counts as one tap.
-The race continues, so pause with Start first if needed.
+Race Options appears below the title and selection screens. Choose the
+layout, HUD and volume before starting. During a race, tap anywhere on
+the map or rear view to reopen the menu. The race continues while the
+menu is open, so pause with Start first if needed.
 
 | Control | Result |
 |---|---|
 | Modern UI | Moves the item to the upper left and the lives and coin counters to the lower left of the forward view. Time and position stay on the right. Works in both layouts. |
 | Screen layout | Single uses the two original 96-row crops on top and keeps Race Options below. Dual restores the full-height forward camera and leaves the panel open. |
-| Back to views | Shows the current map or rear view below. In Single, the button reads Return to dual views and restores Dual in one tap. |
+| Volume | Tap − or + to adjust the ARM7 mixer from 0 (mute) to 10 (full). Hold either button to repeat. |
+| Debug | Shows live frame, processor, audio and memory statistics. Tap once to return to Race Options. |
+| Screen off | Blanks the bottom LCD and switches off its backlight. Tap once to wake it. The top layout stays selected. |
+| Back to views | Available during races only. Shows the current map or rear view below. In Single, Return to dual views restores Dual in one tap. |
 
 X remains the game's camera control, including while the panel is open.
-The initial settings are Dual and Modern UI off. Layout and HUD preferences
+The initial settings are Dual, Modern UI off and full volume. Settings
 last until reset. The game save and recording format are unchanged.
+Debug and Screen off stay selected across a race transition until tapped.
+A fatal error restores the console automatically, even from Screen off.
 
 ### Build choices
 
@@ -89,6 +132,20 @@ perspective at native scale. The port extends the same projection for
 object range or change collisions. The port admits kart, countdown
 and rescue parts into the extra sky while excluding parked entries
 and splash effects. Other objects retain their source clipping.
+
+The dual build selects `rom-rrip` for the 54-slot ROM cache. This
+requires the standalone platform with `SNESDS_ROM_RRIP` support. The
+other layouts retain `rom-index` (LRU). The scene builder accepts
+`--experimental-runtime-layout rom-index` for a dual-screen control.
+Check `scene_profile.runtime_layout` in the build manifest. Both layouts
+use 4 KiB pages. Changing the layout in Race Options leaves the cache
+policy alone.
+
+The embedded dual build also uses the checkpoint range observed on
+earlier laps to schedule finish reads on lap five. It tries one 4 KiB
+page at a time while waiting for VBlank, up to two for the map and four
+for the rear camera. External ROM builds skip this optimization because
+storage latency depends on the card.
 
 These settings leave the guest compiler, HLE, IRQ timing, ARM7 input
 and tile-zero fill in the stock configuration. Look for

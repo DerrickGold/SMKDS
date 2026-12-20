@@ -905,7 +905,8 @@ class BuildPolicyTests(unittest.TestCase):
             (root/'ir.bin').touch()
             for mode in ('single', 'vram', 'dual', 'crop'):
                 _, args = parse_scene_args(['--race-lcd', mode])
-                self.assertEqual(vars(args), dict(vars(stock), race_lcd=mode))
+                layout = 'rom-rrip' if mode == 'dual' else 'rom-index'
+                self.assertEqual(vars(args), dict(vars(stock), race_lcd=mode, experimental_runtime_layout=layout))
                 env = build_nds.prepare_core(
                     root, root/'gen', root/'work', stock=True, apu_mode='upload', resident_rom=False,
                     hot_arm=1, fast_bus=2, shipping=True, block_trace='latest', itcm=True, tuning=False,
@@ -915,10 +916,12 @@ class BuildPolicyTests(unittest.TestCase):
                 self.assertEqual('-DSNESDS_ARM7_PCM_BANK_D=1' in flags, mode != 'single')
                 self.assertEqual('-DSNESDS_VIDEO_SPLIT_LCD=1' in flags, mode in ('dual', 'crop'))
                 self.assertEqual('-DSMK_CROP_LCD=1' in flags, mode == 'crop')
+                self.assertEqual('-DSNESDS_STATS=0' in flags, mode == 'crop')
                 self.assertNotIn('-DSNESDS_VIDEO_DUAL_SCREEN=1', flags)
                 for flag in ('VIDEO_M7_TILE0', 'SCANOUT_SPANS', 'ARM7_LOCAL_IRQ', 'VIDEO_SPARSE_UPDATES'):
                     self.assertIn('-DSNESDS_' + flag + '=1', flags)
                 self.assertIn('-DSNESDS_ARM7_INPUT_LINE=224', env['SNESDS_ARM7_CFLAGS'])
+                self.assertIn('-DSNESDS_ARM7_IPL_HANDSHAKE=2', env['SNESDS_ARM7_CFLAGS'])
         for bad in (['--no-tile0-repeat'], ['--video-mode', 'standard'], ['--profile', 'baseline']):
             with patch('sys.stderr'), self.assertRaises(SystemExit):
                 parse_scene_args(['--race-lcd', 'dual', *bad])
@@ -995,6 +998,10 @@ class BuildPolicyTests(unittest.TestCase):
         args = ['--output', 'out', '--profile', 'benchmark', '--replay', 'race.rec',
                 '--experimental-extra-phase-limit', '512', '--experimental-phase-liveness']
         _, base = parse_scene_args(args + ['--experimental-runtime-layout', 'transfers'])
+        _, dual_lru = parse_scene_args(['--race-lcd', 'dual', '--experimental-runtime-layout', 'rom-index'])
+        self.assertEqual(dual_lru.experimental_runtime_layout, 'rom-index')
+        self.assertEqual(build_nds.runtime_layout_flags('rom-rrip').split(),
+                         build_nds.runtime_layout_flags('rom-index').split() + ['-DSNESDS_ROM_RRIP=1'])
         _, indexed = parse_scene_args(args + ['--experimental-runtime-layout', 'rom-index'])
         self.assertEqual(vars(indexed), dict(vars(base), experimental_runtime_layout='rom-index'))
         self.assertEqual(build_nds.runtime_layout_flags('rom-index').split(),
@@ -1097,6 +1104,13 @@ class BuildPolicyTests(unittest.TestCase):
         indexed = dict(symbols, __dtcm_data_start=(600, 0, 'A'), __dtcm_data_top=(900, 0, 'A'),
                        rom_index=(600, 240, 'b'), FlushAccessOrder=(500, 20, 't'))
         validate_runtime_layout(indexed, 'rom-index')
+        rrip = dict(indexed, VictimSlot=(510, 20, 't'))
+        del rrip['FlushAccessOrder']
+        validate_runtime_layout(rrip, 'rom-rrip')
+        with self.assertRaises(ValueError):
+            validate_runtime_layout(indexed, 'rom-rrip')
+        with self.assertRaises(ValueError):
+            validate_runtime_layout(dict(rrip, VictimSlot=(250, 20, 't')), 'rom-rrip')
         for name, value in (('rom_index', (590, 240, 'b')), ('rom_index', (700, 240, 'b')),
                             ('rom_index', None), ('FlushAccessOrder', (200, 20, 't')),
                             ('dispatch_cache_miss', (400, 20, 't'))):

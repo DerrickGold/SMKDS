@@ -580,8 +580,8 @@ def validate_runtime_layout(symbols, layout, moved=()):
     if layout != 'compact':
         hot.extend(['dispatch_cache_miss', 'sr_dsp1_project06_begin', 'sr_dsp1_project06_submit'])
     cold = ['call_row_slow', 'LoadSlot']
-    if layout == 'rom-index':
-        cold.append('FlushAccessOrder')
+    if layout in ('rom-index', 'rom-rrip'):
+        cold.append('VictimSlot' if layout == 'rom-rrip' else 'FlushAccessOrder')
         addr, size, _ = symbols.get('rom_index', (0, 0, ''))
         if not size or addr < symbols['__dtcm_data_start'][0] or addr + size > symbols['__dtcm_data_top'][0]:
             raise ValueError('Missing ROM cache index in DTCM')
@@ -651,7 +651,8 @@ def resolve_scene_profile(args):
                     race_budget=10500 if args.profile == 'baseline' else 8000)
     # Keep the guarded stack experiment separate from the playable preset.
     if args.profile == 'stock':
-        defaults.update(race_budget=4000, experimental_runtime_layout='rom-index', video_mode='indexed')
+        layout = 'rom-rrip' if getattr(args, 'race_lcd', 'single') == 'dual' else 'rom-index'
+        defaults.update(race_budget=4000, experimental_runtime_layout=layout, video_mode='indexed')
         defaults.update(experimental_extra_phase_limit=512)
         args.experimental_phase_liveness = args.experimental_dsp1_hle = True
     else:
@@ -721,8 +722,8 @@ def parse_scene_args(argv=None):
                         help='allow checked stores or keep bounded loop iterations native too')
     parser.add_argument('--experimental-decision-graphs', type=int, metavar='N',
                         help='budget for branch graphs emitted as native code')
-    parser.add_argument('--experimental-runtime-layout', choices=('compact', 'transfers', 'rom-index'),
-                        help='compact calls and ROM hits, plus optional transfer placement and a DTCM page index')
+    parser.add_argument('--experimental-runtime-layout', choices=('compact', 'transfers', 'rom-index', 'rom-rrip'),
+                        help='compact calls and ROM hits, with optional transfer placement and a DTCM LRU or RRIP index')
     parser.add_argument('--experimental-dsp1-hle', action='store_true',
                         help='use verified math for all DSP-1 commands, including projection')
     parser.add_argument('--experimental-projection-math', action='store_true',

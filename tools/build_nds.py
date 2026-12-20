@@ -344,13 +344,15 @@ def video_flags(mode):
 def runtime_layout_flags(layout):
     if layout is None:
         return ""
-    if layout not in ("compact", "transfers", "rom-index"):
+    if layout not in ("compact", "transfers", "rom-index", "rom-rrip"):
         raise ValueError("unknown runtime layout")
     flags = " -DSNESRECOMP_FAST_WRAM_CALLS=1 -DSNESDS_SPLIT_ROM_HITS=1"
     if layout != "compact":
         flags += " -DSNESDS_ITCM_TRANSFERS=1"
-    if layout == "rom-index":
+    if layout in ("rom-index", "rom-rrip"):
         flags += " -DSNESDS_DTCM_ROM_INDEX=128 -DSNESRECOMP_COLD_BLOCK_HISTORY=1"
+    if layout == "rom-rrip":
+        flags += " -DSNESDS_ROM_RRIP=1"
     return flags
 
 
@@ -417,6 +419,9 @@ def prepare_core(upstream, generated, work, *, stock, apu_mode, resident_rom, ho
     env["SNESDS_ARM7_LOCAL_IRQ"] = "1"
     env["SNESDS_ARM7_CFLAGS"] = (env.get("SNESDS_ARM7_CFLAGS", "") +
         " -DSNESDS_ARM7_INPUT_LINE=224 -DSNESDS_DSP_FILTER_PCM=1 -DSNESDS_ARM7_LOCAL_BRR=1")
+    # Guarded ARM7 IPL handshakes retain packet timing and the scalar fallback.
+    if stock and apu_mode == "upload" and "-DSNESDS_ARM7_IPL_HANDSHAKE" not in env["SNESDS_ARM7_CFLAGS"]:
+        env["SNESDS_ARM7_CFLAGS"] += " -DSNESDS_ARM7_IPL_HANDSHAKE=2"
     env["SNESDS_CFLAGS"] += " -DSNESDS_ARM7_LOCAL_IRQ=1 -DSNESDS_DSP_MIX_GUARD=1"
     if video_mode != "standard" and (not raster_spans or dual_screen):
         raise ValueError("Sparse scanout needs single-screen raster spans")
@@ -428,9 +433,9 @@ def prepare_core(upstream, generated, work, *, stock, apu_mode, resident_rom, ho
             raise ValueError("Race LCDs require stock indexed hardware video with tile-zero fill")
         env["SNESDS_CFLAGS"] += " -DSNESDS_ARM7_PCM_BANK_D=1"
         if race_lcd in ("dual", "crop"):
-            env["SNESDS_CFLAGS"] += " -DSNESDS_VIDEO_SPLIT_LCD=1 -DSNESDS_STATS=0"
+            env["SNESDS_CFLAGS"] += " -DSNESDS_VIDEO_SPLIT_LCD=1"
             if race_lcd == "crop":
-                env["SNESDS_CFLAGS"] += " -DSMK_CROP_LCD=1"
+                env["SNESDS_CFLAGS"] += " -DSMK_CROP_LCD=1 -DSNESDS_STATS=0"
     if itcm_executor:
         if not (packed_asset and itcm and resident_ir and bank_fast_bus == 2 and not resident_rom):
             raise ValueError("ITCM executor requires fast resident IR and bank fast bus 2")
@@ -516,6 +521,9 @@ def pack(upstream, generated, work, jobs, stock, replay, embedded, apu_mode, res
                        hdma_word_writes=hdma_word_writes, itcm_executor=itcm_executor, hdma_plan=hdma_plan,
                        raster_spans=raster_spans, runtime_layout=runtime_layout, video_mode=video_mode,
                        generated_dsp_math=generated_dsp_math, race_lcd=race_lcd)
+    # Only the embedded cartridge has been timed for speculative reads.
+    if embedded and race_lcd == "dual":
+        env["SNESDS_PORT_DEFS"] += " -DSMK_FINISH_PREFETCH=1"
     if thumb_size_executor and itcm_executor:
         raise ValueError("ITCM executor and Thumb size executor select different instruction sets")
     if thumb_size_executor and not resident_ir:
