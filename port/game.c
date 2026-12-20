@@ -22,6 +22,11 @@
 #include "compact_v2.h"
 #endif
 
+#if SNESDS_STOCK_RAM
+/* The US cartridge has 2 KiB of save RAM allocated by cart_load_paged. */
+SNESDS_BOOT_HEAP(smk_sram, SNESDS_HEAP_CHUNK(2048u));
+#endif
+
 extern const SrDsp1Program g_sr_dsp1_program;
 
 static const SnesRunnerApi *s_api;

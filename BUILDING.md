@@ -38,7 +38,7 @@ For the release cartridge, mount a DLDI card with
 
 ## What runs where
 
-- **ARM9** runs the translated game, native DSP-1 command routines and guarded race and display helpers. Compact instruction records stay resident. The loader streams ROM data and swaps title, menu and results code through three 24 KiB slots.
+- **ARM9** runs the translated game, native DSP-1 command routines and guarded race and display helpers. Compact instruction records stay resident. The loader streams ROM data and swaps title, menu and results code through three slots of up to 24 KiB each. The build sizes them in 1 KiB steps after linking, reserving the declared startup heap (including save RAM) plus 12 KiB for file I/O, replay and allocator overhead. It checks the final heap and every linked scene image. See `linked_memory.boot_heap`, `linked_memory.heap_after_boot_budget`, `scene_pages.slot_capacity` and `scene_pages.largest_page` in `SMKDS.build.json` for the measured layout.
 - **ARM7** runs the SPC700, decodes audio samples and handles input. The boot upload uses batching. Gameplay keeps synchronized port accesses.
 - **Video** uses the indexed renderer with scanline effects. The stock build enables tile-zero fill when the game requests it. If a scanline requires more windows than the DS provides, the renderer preserves the tint first.
 - **DSP-1** commands run as native arithmetic on ARM9. The firmware dump is a private build input. The release player only reads `smk.sfc`.

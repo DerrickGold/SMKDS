@@ -25,7 +25,11 @@ ITCM_HANDLER_COUNT = 130
 # A 352-byte gap in the DTCM data area fits 86 pointers with 8 bytes to
 # spare. The linker and the address checks below guard both TCM limits.
 DTCM_SECONDARY_COUNT = 86
-SLOT_BYTES = 24 * 1024
+SLOT_BYTES = 24 * 1024  # maximum per slot, including on the sizing link
+SCENE_END = 0x0234e000  # start of the packed-IR audio reservation
+# Allow room beyond the declared boot allocations for file streams, the
+# replay reader and allocator growth. The final page linker checks each slot.
+HEAP_MARGIN = 12 * 1024
 TARGET_BYTES = 14000
 
 
@@ -196,6 +200,32 @@ def scene_memory_layout(text, reservation, dtcm_stack):
     return text, heap_limit
 
 
+def scene_slot_capacity(linked):
+    """Keep the full slots when possible. Round down in whole KiB per slot."""
+    parts = {name: value for name, (value, _, kind) in linked.items()
+             if kind == 'A' and name.startswith('__snesds_boot_heap_')}
+    for part in ('runtime', 'smk_sram'):
+        if not parts.get('__snesds_boot_heap_' + part):
+            raise ValueError(f'Missing boot heap declaration for {part}')
+    budget = SCENE_END - linked['__end__'][0] - sum(parts.values()) - HEAP_MARGIN
+    capacity = min(SLOT_BYTES, budget // (SLOT_COUNT * 1024) * 1024)
+    if capacity <= 0:
+        raise ValueError(f'No room for three scene slots after boot allocations ({budget} bytes)')
+    return capacity
+
+
+def check_scene_heap(linked, capacity, heap):
+    """Check the actual linked limits before writing any overlay images."""
+    origin = SCENE_END - SLOT_COUNT * capacity
+    if (linked['__snesds_heap_limit'][0] != origin or
+            heap['free'] != origin - linked['__end__'][0]):
+        raise ValueError('Linked heap does not end at the first scene slot')
+    spare = heap['free'] - heap['need']
+    if spare < HEAP_MARGIN:
+        raise ValueError(f'Scene build leaves {spare} bytes after boot, needs {HEAP_MARGIN}')
+    return origin
+
+
 def trial_environment():
     """Reference and sizing links only. The playable image always uses the real linker limits."""
     flags = os.environ.get('SNESDS_LDFLAGS', '') + ' -Wl,--noinhibit-exec'
@@ -257,17 +287,23 @@ def build_pages(build, upstream, generated_src, reference, report, replay, jobs,
         config = shared/'include/snesds_runtime_config.h'
         config.write_text('#define SNESDS_FIT_HEADER "smk_fit.h"\n' + config.read_text())
 
-    reservation=SLOT_COUNT*SLOT_BYTES
-    shared_h=shared/'include/snesds_shared.h'
-    layout, heap_limit = scene_memory_layout(shared_h.read_text(), reservation, dtcm_stack)
-    shared_h.write_text(layout)
+    shared_h = shared/'include/snesds_shared.h'
+    template = shared_h.read_text()
+
+    def reserve_slots(capacity):
+        layout, limit = scene_memory_layout(template, SLOT_COUNT * capacity, dtcm_stack)
+        shared_h.write_text(f'#define SMK_SLOT_BYTES {capacity}u\n' + layout)
+        return limit
+
+    slot_bytes = SLOT_BYTES
+    heap_limit = reserve_slots(slot_bytes)
 
     original, definitions = index_banks(shared, generated_src)
     linked=symbols(reference)
     pages=partition(report,definitions,linked,TARGET_BYTES,title_sizes)
     stats=dict(entries=sum(len(ns) for _,ns in pages),
                estimated_linked_bytes=sum(sum(linked[n][1] for n in ns) for _,ns in pages),
-               slot_bytes=reservation,
+               slot_bytes=SLOT_COUNT * slot_bytes,
                pages=[dict(group=group,entries=len(ns),estimated_bytes=sum(linked[n][1] for n in ns))
                       for group,ns in pages])
     print(json.dumps(stats),flush=True)
@@ -328,10 +364,10 @@ def build_pages(build, upstream, generated_src, reference, report, replay, jobs,
         '#include "snesds_code_cache.h"\n#include "snesrecomp/game/cpu.h"\n'
         'extern volatile uint32_t g_smk_frame;\n'
         'static SnesDsCodeSlot slots[] = {\n'+
-        ''.join(f'    {{.overlay={{.base=(uint8_t *)(SNESDS_STOCK_HEAP_END + {i*SLOT_BYTES}u), '
-                f'.capacity={SLOT_BYTES}u}}}},\n' for i in range(SLOT_COUNT))+
+        ''.join(f'    {{.overlay={{.base=(uint8_t *)(SNESDS_STOCK_HEAP_END + {i}u * SMK_SLOT_BYTES), '
+                f'.capacity=SMK_SLOT_BYTES}}}},\n' for i in range(SLOT_COUNT))+
         '};\n'
-        f'_Static_assert(SNESDS_STOCK_HEAP_END + {reservation}u == {heap_limit}, '
+        f'_Static_assert(SNESDS_STOCK_HEAP_END + {SLOT_COUNT}u * SMK_SLOT_BYTES == {heap_limit}, '
         '"invalid code slot reservation");\n'
         'static SnesDsCodeCache cache = {.slots=slots, .count=sizeof slots/sizeof slots[0]};\n'
         '/* Replay probe counters only. They do not affect page selection. */\n'
@@ -382,12 +418,15 @@ def build_pages(build, upstream, generated_src, reference, report, replay, jobs,
         layout_stats = None
         if code_placement:
             os.environ['SNESDS_LDFLAGS'] += ' -ffunction-sections'
-        for attempt in range(3):
+        elf = work/'build/game/game.elf'
+
+        def link_resident():
             build_nds.pack(work_upstream, generated, work, jobs, replay=replay, embedded=embedded,
                            native_commands=True, packed_speed=True, thumb_size_executor=thumb_size_executor, link_only=trial, **options)
-            elf=work/'build/game/game.elf'
+            return symbols(elf)
 
-            exported=symbols(elf)
+        for attempt in range(3):
+            exported = link_resident()
             missing={name for name in imports if name not in exported or exported[name][2]=='U'}
             if not missing:
                 break
@@ -410,11 +449,27 @@ def build_pages(build, upstream, generated_src, reference, report, replay, jobs,
             before = layout_stats_for('install', '--shared', shared, '--report', graph,
                                       '--blocksds', core_env['BLOCKSDS'], '--exclude-file', excluded,
                                       *(['--affinity'] if code_placement == 'affinity' else []))
-            build_nds.pack(work_upstream, generated, work, jobs, replay=replay, embedded=embedded,
-                           native_commands=True, packed_speed=True, thumb_size_executor=thumb_size_executor, link_only=trial, **options)
-            exported = symbols(elf)
-            if any(name not in exported or exported[name][2] == 'U' for name in imports):
-                raise ValueError('Static code placement lost a page import')
+            exported = link_resident()
+
+        if not trial:
+            # All retained imports are now known. A smaller reservation changes
+            # both the heap limit and the slot descriptors, so relink before
+            # assigning executable addresses to the pages.
+            slot_bytes = scene_slot_capacity(exported)
+            if slot_bytes != SLOT_BYTES:
+                print(f'Reducing {SLOT_COUNT} scene slots to {slot_bytes} bytes each to fit the startup heap', flush=True)
+                reserve_slots(slot_bytes)
+                exported = link_resident()
+                stats['slot_bytes'] = SLOT_COUNT * slot_bytes
+                (build/'plan.json').write_text(json.dumps(stats, indent=2)+'\n')
+            memory_check = json.loads(subprocess.check_output([
+                'sh', shared/'tools/snesds', 'fit', '--final-map', elf.with_suffix('.map'),
+                '--elf', elf], env=core_env))
+            heap = memory_check['boot_heap']
+            code_origin = check_scene_heap(exported, slot_bytes, heap)
+        if any(name not in exported or exported[name][2] == 'U' for name in imports):
+            raise ValueError('Final resident link lost a page import')
+        if code_placement in ('clusters', 'affinity'):
             layout_stats = dict(before=before, after=layout_stats_for('measure'))
             print('Static cache layout', layout_stats, flush=True)
     finally:
@@ -444,11 +499,12 @@ def build_pages(build, upstream, generated_src, reference, report, replay, jobs,
         run('arm-none-eabi-objcopy','--globalize-symbols',names,elf,resident_symbols)
 
     archives=build/'images'
-    code_origin=0x0234e000-reservation
-    origins=[arg for i in range(SLOT_COUNT) for arg in ('--origin',hex(code_origin+i*SLOT_BYTES))]
+    if trial:
+        code_origin = SCENE_END - SLOT_COUNT * slot_bytes
+    origins=[arg for i in range(SLOT_COUNT) for arg in ('--origin',hex(code_origin+i*slot_bytes))]
     run('sh',shared/'tools/snesds','code-pages','link','--manifest',manifest_file,
         '--objects',objdir,'--resident-elf',resident_symbols,'--output',archives,
-        '--capacity',str(SLOT_BYTES),*origins)
+        '--capacity',str(slot_bytes),*origins)
     title_body_sizes = {}
     if title_sizes is None:
         for index, (group, _) in enumerate(pages):
@@ -478,12 +534,14 @@ def build_pages(build, upstream, generated_src, reference, report, replay, jobs,
     memory = metadata['linked_memory']
     # The shared packed layout starts ARM7's ring at 0x0234e000. This build
     # reserves its three slots immediately below that address instead of cache 2.
-    if 'resident_end' in memory:
-        heap_end = 0x0234e000 - reservation
-        memory.update(heap_end=heap_end, heap_span_before_allocations=heap_end-memory['resident_end'])
+    memory.update(heap_end=code_origin, heap_span_before_allocations=heap['free'],
+                  boot_heap=heap, heap_after_boot_budget=heap['free']-heap['need'])
     metadata['sha256'] = sha256(cartridge.read_bytes()).hexdigest()
-    image_sizes = [path.stat().st_size for path in archives.glob('p*-s0.bin')]
-    metadata['scene_pages'] = dict(stats, slots=SLOT_COUNT, slot_capacity=SLOT_BYTES,
+    image_sizes = [(archives/f'p{page:04x}-s{slot}.bin').stat().st_size
+                   for page in range(len(manifest)) for slot in range(SLOT_COUNT)]
+    if not image_sizes or min(image_sizes) == 0 or max(image_sizes) > slot_bytes:
+        raise ValueError('Invalid linked scene image size')
+    metadata['scene_pages'] = dict(stats, slots=SLOT_COUNT, slot_capacity=slot_bytes,
                                    largest_page=max(image_sizes),
                                    archive_bytes=(work/'build/game/nitrofs/pages.bin').stat().st_size)
     metadata_path.write_text(json.dumps(metadata, indent=2)+'\n')

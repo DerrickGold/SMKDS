@@ -12,6 +12,7 @@ from unittest.mock import patch
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import build_nds
+import build_scene_nds as scene
 import dsp1_math
 import nds_paths
 from build_scene_nds import (DTCM_SECONDARY_COUNT, ITCM_HANDLER_COUNT, can_reuse_reference, generate_race,
@@ -21,6 +22,51 @@ from build_scene_nds import (DTCM_SECONDARY_COUNT, ITCM_HANDLER_COUNT, can_reuse
 from nds_build_manifest import (check_course_dispatch, check_guest_level, check_no_game_hooks, check_race_hle,
                                 race_hle_entries, validate_scene_generation)
 from nds_build_manifest import effective_policy, generation_evidence, itcm_report, linked_memory
+
+
+class SceneHeapTests(unittest.TestCase):
+    def setUp(self):
+        self.origin = scene.SCENE_END - 3 * 24 * 1024
+        self.need = 240527 + 2056
+        self.linked = {
+            '__end__': (self.origin - 244072, 0, 'A'),
+            '__snesds_heap_limit': (self.origin, 0, 'A'),
+            '__snesds_boot_heap_runtime': (240527, 0, 'A'),
+            '__snesds_boot_heap_smk_sram': (2056, 0, 'A'),
+            '__snesds_boot_heap_local': (10000, 0, 'a'),
+            '__snesds_boot_heap_data': (0x02000000, 4, 'D'),
+        }
+
+    def test_size_for_boot_allocations_and_check_relink(self):
+        capacity = scene.scene_slot_capacity(self.linked)
+        self.assertEqual(capacity, 20 * 1024)
+        heap = dict(free=244072, need=self.need)
+        with self.assertRaisesRegex(ValueError, 'first scene slot'):
+            scene.check_scene_heap(self.linked, capacity, heap)
+        new_origin = self.origin + 12 * 1024
+        self.linked['__snesds_heap_limit'] = (new_origin, 0, 'A')
+        heap['free'] += 12 * 1024
+        self.assertEqual(scene.check_scene_heap(self.linked, capacity, heap), new_origin)
+        heap['need'] = heap['free'] - scene.HEAP_MARGIN + 1
+        with self.assertRaisesRegex(ValueError, 'after boot'):
+            scene.check_scene_heap(self.linked, capacity, heap)
+
+    def test_full_slots_at_budget_and_rounding_below(self):
+        end = self.origin - self.need - scene.HEAP_MARGIN
+        for delta, kib in ((-4096, 24), (0, 24), (1, 23), (3072, 23), (3073, 22)):
+            with self.subTest(delta=delta):
+                self.linked['__end__'] = (end + delta, 0, 'A')
+                self.assertEqual(scene.scene_slot_capacity(self.linked), kib * 1024)
+
+    def test_refuse_impossible_or_unknown_startup_budget(self):
+        self.linked['__end__'] = (scene.SCENE_END - self.need, 0, 'A')
+        with self.assertRaisesRegex(ValueError, 'No room'):
+            scene.scene_slot_capacity(self.linked)
+        for part in ('runtime', 'smk_sram'):
+            linked = self.linked.copy()
+            del linked['__snesds_boot_heap_' + part]
+            with self.assertRaisesRegex(ValueError, part):
+                scene.scene_slot_capacity(linked)
 
 
 class BuildPolicyTests(unittest.TestCase):

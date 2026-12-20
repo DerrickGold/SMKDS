@@ -19,7 +19,8 @@ const (
 	bundle     = "SMKDS-v0.2.0.zip"
 )
 
-// Each scene has one contiguous executable image per 24 KiB slot.
+// The packaging ceiling is 24 KiB. The scene linker also checks each image
+// against the actual slot capacity selected for this build.
 func validPages(data []byte) bool {
 	if len(data) < 16 || string(data[:4]) != "PGAR" {
 		return false
