@@ -8,6 +8,7 @@
 
 #include "snesds.h"
 #include "snesds_replay.h"
+#include "player_menu.h"
 #include "snesds_shared.h"
 #if SNESDS_VIDEO_SPLIT_LCD
 #include "snesds_split.h"
@@ -361,7 +362,11 @@ static uint32_t Pad(uint32_t live, uint32_t frame)
                    first, pen.px, pen.py);
     }
 #endif
-    return SnesDs_ReplayPad(&s_replay, frame, live);
+    // Preserve original inputs and WRAM for embedded reference recordings.
+    uint32_t pad = SnesDs_ReplayPad(&s_replay, frame, live);
+    if (SmkPlayerPanel(g_ram) && !SnesDs_ReplayActive(&s_replay))
+        pad = SmkSinglePlayer(g_ram, pad);
+    return pad;
 }
 
 static const RtlGameIdentity kIdentity = {

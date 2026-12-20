@@ -11,6 +11,51 @@ INCLUDE = UPSTREAM/"snesrecomp-nds/include"
 
 
 class RaceLcdTests(unittest.TestCase):
+    def test_live_player_count_panel(self):
+        program = r"""
+#include <assert.h>
+#include <string.h>
+#include "player_menu.h"
+
+int main(void) {
+    uint8_t ram[0x500] = {0}, expected[sizeof ram] = {0};
+    // Live Start trace, guest frames 41 (logo), 210 (player count)
+    // and 350 (mode selection). Keep the state bytes in address order.
+    const uint8_t logo[] = {0, 0, 4, 0, 0x29, 0, 0x1a, 0};
+    const uint8_t count[] = {0, 0, 0, 0, 0xd2, 0, 4, 0};
+    const uint8_t mode[] = {0, 0, 0, 0, 0x5e, 1, 4, 0};
+    memcpy(ram + 0x30, logo, sizeof logo);
+    ram[0x70] = 0x9c;  // even a stale panel address must not match
+    ram[0x71] = 0x90;
+    assert(!SmkPlayerPanel(ram));
+    memcpy(ram + 0x30, mode, sizeof mode);
+    ram[0x70] = 0xa8;
+    assert(!SmkPlayerPanel(ram));
+    memcpy(ram + 0x30, count, sizeof count);
+    ram[0x70] = 0x9c;
+    assert(SmkPlayerPanel(ram));
+
+    ram[0x85] = 0xa1;  // preserve other title choices
+    ram[0x301] = 144;
+    memcpy(expected, ram, sizeof ram);
+    expected[0x85] = 0xa0;
+    expected[0x301] = 136;
+    for (unsigned i = 0; i < 7; ++i) {
+        expected[0x311 + 4*i] = 136;
+        expected[0x32d + 4*i] = 224;
+    }
+    for (unsigned keys = 0; keys < 4096; ++keys) {
+        assert(SmkSinglePlayer(ram, keys) == (keys & ~0x34u));
+        assert(memcmp(ram, expected, sizeof ram) == 0);
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp)/"player-menu"
+            subprocess.run(["cc", "-std=c11", "-Wall", "-Werror", "-I", GAME/"port",
+                            "-x", "c", "-", "-o", exe], input=program, text=True, check=True)
+            subprocess.run([exe], check=True)
+
     def test_loading_tiles_and_first_frame_handoff(self):
         # Mock the two DS BG memories and registers. A normal packet advances
         # the cursor by up to 32 bytes, including across the ROM bank edge.

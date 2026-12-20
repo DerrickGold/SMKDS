@@ -89,6 +89,15 @@ The scalar and automatic upload experiments bypass the manual progress
 callback. Stock packet uploads use the platform's guarded multibyte IPL
 handshake where available. Other transfers keep their usual polling path.
 
+With the standalone DS mixer at `cf85b2e`, the logo can stay quiet
+while the next sound bank loads. ARM7 processes the sound commands
+throughout the transfer and restores volume once it has a full mixer tick.
+
+Live DS play has one controller. The title's player-count panel shows
+only **1P GAME**. Press B or Start to confirm. Up, Down and Select work
+again on the next panel. Embedded test recordings keep the original
+menu and inputs so their reference memory checks stay reproducible.
+
 ### Touch controls in the dual build
 
 Race Options appears below the title and selection screens. Choose the
