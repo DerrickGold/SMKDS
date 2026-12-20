@@ -251,7 +251,7 @@ def plan_itcm(upstream, generated, trial, header):
 def build_pages(build, upstream, generated_src, reference, report, replay, jobs, title_sizes=None, bank_fast_bus=1, dsp_hot_arm=False,
                 hirom_fast=True, dsp_word_access=True, hdma_word_writes=True, thumb_size_executor=False, executor_probe=False,
                 dtcm_stack=False, itcm_executor=False, hdma_plan=False, raster_spans=False, code_placement=None,
-                runtime_layout=None, video_mode='standard', tile0_repeat=False, embedded=True, trial=False, fit_header=None):
+                runtime_layout=None, video_mode='standard', tile0_repeat=False, race_lcd='single', embedded=True, trial=False, fit_header=None):
     header = (generated_src / 'compact_v2.h').read_text()
     separate_handlers = '#define SNESRECOMP_COMPACT_SECONDARY_CALLS 1' in header
     split_tables = '#define SNESRECOMP_COMPACT_SECONDARY_SPLIT ' in header
@@ -318,7 +318,7 @@ def build_pages(build, upstream, generated_src, reference, report, replay, jobs,
                    resident_rom=False, hot_arm=1, fast_bus=2, shipping=True, block_trace='latest',
                    itcm=True, tuning=False, projection=build_nds.uses_projection(generated),
                    tile0_repeat=tile0_repeat or executor_probe, packed_asset=asset, resident_ir=True,
-                   dual_screen=False, bank_fast_bus=bank_fast_bus,
+                   dual_screen=False, race_lcd=race_lcd, bank_fast_bus=bank_fast_bus,
                    dsp_hot_arm=dsp_hot_arm, hirom_fast=hirom_fast, dsp_word_access=dsp_word_access,
                    hdma_word_writes=hdma_word_writes, itcm_executor=itcm_executor, hdma_plan=hdma_plan,
                    raster_spans=raster_spans, runtime_layout=runtime_layout, video_mode=video_mode)
@@ -678,6 +678,8 @@ def parse_scene_args(argv=None):
     parser.add_argument('--output', type=Path, help='default build/nds or build/nds-replay')
     parser.add_argument('--external-rom', action='store_true',
                         help='load smk.sfc from DLDI instead of embedding the ROM')
+    parser.add_argument('--race-lcd', choices=('single', 'vram', 'dual', 'crop'), default='single',
+                        help='stock hardware LCD layout, or vram to test ARM7 bank D alone')
     parser.add_argument('--tile0-repeat', action=argparse.BooleanOptionalAction,
                         help='fill the exterior of a non-wrapping Mode 7 field on request (stock indexed default)')
     parser.add_argument('--video-mode', choices=('standard', 'indexed', 'sparse', 'affine'),
@@ -769,6 +771,9 @@ def parse_scene_args(argv=None):
     resolve_scene_profile(args)
     if args.tile0_repeat is None:
         args.tile0_repeat = args.profile == 'stock' and args.video_mode == 'indexed'
+    if args.race_lcd != 'single' and (args.profile != 'stock' or args.video_mode != 'indexed'
+                                      or not args.tile0_repeat):
+        parser.error('--race-lcd experiments require stock indexed video and tile-zero fill')
     if args.tile0_repeat and args.video_mode not in ('indexed', 'standard'):
         parser.error('tile-zero fill requires indexed or standard video')
     if args.profile == 'stock' and not args.generated and not args.legacy_guest and not args.guest_level:
@@ -855,6 +860,12 @@ def main():
     output = prepare_output(parser, args.output)
     upstream = args.upstream.resolve()
     build_nds.require_libraries(parser, upstream)
+    if args.race_lcd != 'single':
+        header = upstream/'snesrecomp-nds/include/snesds_shared.h'
+        if args.race_lcd != 'vram' and not header.with_name('snesds_split.h').is_file():
+            parser.error('Split LCD support requires the updated platform. Set SMK_UPSTREAM="$PWD/..".')
+        if 'SNESDS_ARM7_PCM_BANK_D' not in header.read_text():
+            parser.error('This platform lacks bank D audio support. Use SMK_UPSTREAM="$PWD/.." with the updated libraries.')
     replay = args.replay.resolve() if args.replay else None
     if replay and not replay.is_file():
         parser.error('--replay must name a dense replay file')
@@ -943,7 +954,7 @@ def main():
                       hdma_word_writes=args.hdma_word_writes, itcm_executor=args.experimental_itcm_executor,
                       hdma_plan=args.experimental_hdma_plan, raster_spans=args.experimental_raster_spans,
                       runtime_layout=args.experimental_runtime_layout, video_mode=args.video_mode,
-                      tile0_repeat=args.tile0_repeat)
+                      tile0_repeat=args.tile0_repeat, race_lcd=args.race_lcd)
         if args.hardware_trace or args.sample_arm9:
             # Instrument only the final scene builds. Keep reference sizing unchanged.
             os.environ['SNESDS_CFLAGS'] = hardware_trace_flags(os.environ.get('SNESDS_CFLAGS', ''), args.sample_arm9)

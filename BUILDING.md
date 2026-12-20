@@ -36,6 +36,66 @@ You can also open the debug cartridge in a DS emulator directly.
 For the release cartridge, mount a DLDI card with
 `smk.sfc` at its root. Use the release image to check the actual loading path.
 
+## Experimental race LCDs
+
+The default remains `RACE_LCD=single`. The opt-in hardware layouts require
+the standalone platform with split LCD support. The pinned platform still
+builds the single-screen cartridge. From the SMKDS root, run
+
+```sh
+SMK_UPSTREAM="$PWD/.." make debug RACE_LCD=dual
+```
+
+Select 1P GAME and a Grand Prix. The top LCD carries the forward camera
+and HUD. X switches the bottom LCD between the course map and rear view.
+The game handles the button through its usual input path. Menus and
+results use the ordinary top view. The performance panel is disabled
+in both split layouts. A fatal report restores the bottom console.
+
+### Touch controls in the dual build
+
+Tap the map or rear view anywhere to open Race Options. Tap a row
+to change its setting. Holding the stylus down counts as one tap.
+The race continues, so pause with Start first if needed.
+
+| Control | Result |
+|---|---|
+| Modern UI | Moves the item to the upper left and the lives and coin counters to the lower left of the forward view. Time and position stay on the right. Works in both layouts. |
+| Screen layout | Single uses the two original 96-row crops on top and keeps Race Options below. Dual restores the full-height forward camera and leaves the panel open. |
+| Back to views | Shows the current map or rear view below. In Single, the button reads Return to dual views and restores Dual in one tap. |
+
+X remains the game's camera control, including while the panel is open.
+The initial settings are Dual and Modern UI off. Layout and HUD preferences
+last until reset. The game save and recording format are unchanged.
+
+### Build choices
+
+The `single` build is the original control. To change layouts on the
+touchscreen, build `dual` and choose Single in Race Options.
+
+| `RACE_LCD` | Screen layout | ARM7 sample banks |
+|---|---|---|
+| `single` | Existing two 96-row crops on top, stats below | C and D |
+| `vram` | Same picture and panel, test the new bank assignment | D |
+| `dual` | Native-size forward and rear cameras, projected course map and square markers | D |
+| `crop` | Rows 4–99 and 116–211, each doubled | D |
+
+In the dual layout the horizon is at LCD row 68. The original 32-row
+scenery band ends just above it. The timer and item slot sit near the
+top edge. The counters and position sit near the bottom edge. The
+game's backdrop fills the extra sky. Rows 68–151 use the original
+perspective at native scale. The port extends the same projection for
+40 more foreground rows. The added road does not expand the game's
+object range or change collisions. The port admits kart, countdown
+and rescue parts into the extra sky while excluding parked entries
+and splash effects. Other objects retain their source clipping.
+
+These settings leave the guest compiler, HLE, IRQ timing, ARM7 input
+and tile-zero fill in the stock configuration. Look for
+`features.race_lcd` and `features.video_flags` in the build manifest.
+Use the same recording and both camera checks below for every comparison.
+The experimental layouts need physical DS testing before release.
+
 ## What runs where
 
 - **ARM9** runs the translated game, native DSP-1 command routines and guarded race and display helpers. Compact instruction records stay resident. The loader streams ROM data and swaps title, menu and results code through three slots of up to 24 KiB each. The build sizes them in 1 KiB steps after linking, reserving the declared startup heap (including save RAM) plus 12 KiB for file I/O, replay and allocator overhead. Only reference and scene sizing links defer the shared heap check. After resizing, the scene builder checks the final ELF and every linked scene image before publishing the cartridge. See `linked_memory.boot_heap`, `linked_memory.heap_after_boot_budget`, `scene_pages.slot_capacity` and `scene_pages.largest_page` in `SMKDS.build.json` for the measured layout.

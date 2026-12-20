@@ -19,6 +19,7 @@ GUEST_OPT ?= O2
 DROP_UNREACHED ?= $(if $(GUEST_OPT),1,0)
 FIT ?= $(if $(GUEST_OPT),1,0)
 TILE0_REPEAT ?= 1
+RACE_LCD ?= single
 SCRIPT_CALLS ?= 0
 GAME_HLE ?= 1
 STARTUP_UPLOAD ?= $(if $(filter 0,$(GAME_HLE)),scalar,manual)
@@ -38,6 +39,7 @@ prepare-build:
 
 debug release:
 	@case "$(GUEST_OPT)" in ""|O2|O3) ;; *) echo 'GUEST_OPT must be O2, O3 or empty' >&2; exit 2;; esac
+	@case "$(RACE_LCD)" in single|vram|dual|crop) ;; *) echo 'RACE_LCD must be single, vram, dual or crop' >&2; exit 2;; esac
 	@case "$(TILE0_REPEAT)" in 0|1) ;; *) echo 'TILE0_REPEAT must be 0 or 1' >&2; exit 2;; esac
 	@case "$(DROP_UNREACHED):$(FIT)" in [01]:[01]) ;; *) echo 'DROP_UNREACHED and FIT must be 0 or 1' >&2; exit 2;; esac
 	@case "$@:$(SCRIPT_CALLS)" in debug:0|debug:1|debug:auto|release:0) ;; *) echo 'SCRIPT_CALLS must be 0 for release or 0, 1 or auto for debug' >&2; exit 2;; esac
@@ -46,7 +48,7 @@ debug release:
 	@if [ "$@" = release ]; then GOWORK=off go test ./tools/release; fi
 	@mkdir -p build/$@
 	@echo "Building SMKDS ($@, 4 MiB). Log: build/$@/build.log"
-	@MAKEFLAGS= MFLAGS= SMK_GAME_HLE="$(GAME_HLE)" SMK_STARTUP_UPLOAD="$(STARTUP_UPLOAD)" SMK_SCRIPT_CALLS="$(SCRIPT_CALLS)" SMK_JOBS="$(JOBS)" tools/smk nds-test --output build/$@ \
+	@MAKEFLAGS= MFLAGS= SMK_GAME_HLE="$(GAME_HLE)" SMK_STARTUP_UPLOAD="$(STARTUP_UPLOAD)" SMK_SCRIPT_CALLS="$(SCRIPT_CALLS)" SMK_JOBS="$(JOBS)" tools/smk nds-test --output build/$@ --race-lcd "$(RACE_LCD)" \
 		$(if $(filter release,$@),--external-rom) $(if $(GUEST_OPT),-"$(GUEST_OPT)",--legacy-guest) \
 		$(if $(filter 1,$(DROP_UNREACHED)),--drop-unreached,--no-drop-unreached) \
 		$(if $(filter 1,$(TILE0_REPEAT)),--tile0-repeat,--no-tile0-repeat) \
@@ -73,6 +75,7 @@ help:
 	@echo 'make clean      Clear Make outputs. Use make rebuild for a clean release.'
 	@echo 'Options: JOBS=8 MELONDS=/path/to/melonds-stock GUEST_OPT=O2 (default), O3 or empty for legacy'
 	@echo 'Options: DROP_UNREACHED=1 FIT=1 (both default to 0 with empty GUEST_OPT)'
+	@echo 'RACE_LCD=single (default), vram (bank test), dual (native sprites) or crop (96 rows). See BUILDING.md.'
 	@echo 'TILE0_REPEAT=1 fills out-of-bounds Mode 7 pixels when requested. Set 0 for comparison.'
 	@echo 'Debug only: GAME_HLE=0 uses decoded game routines and scalar uploads'
 	@echo 'Debug only: STARTUP_UPLOAD=manual (with hooks), scalar or auto'

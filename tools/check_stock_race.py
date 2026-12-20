@@ -147,6 +147,7 @@ def provenance(meta, runner_hash):
         'script_config_present': passes.get('script_config_present'),
         'game_hle': passes.get('game_hle'),
         'video_mode': features.get('video_mode'),
+        'race_lcd': features.get('race_lcd', 'single'),
         'mode7_tile0_repeat': repeat,
         'startup_upload_mode': features.get('startup_upload_mode'),
         'manual_startup_upload': features.get('manual_startup_upload'),

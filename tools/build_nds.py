@@ -358,7 +358,7 @@ def prepare_core(upstream, generated, work, *, stock, apu_mode, resident_rom, ho
                  shipping, block_trace, itcm, tuning, projection, tile0_repeat, packed_asset,
                  resident_ir, dual_screen, hybrid_ir=False, bank_fast_bus=None, dsp_hot_arm=False,
                  hirom_fast=True, dsp_word_access=True, hdma_word_writes=True,
-                 itcm_executor=False, hdma_plan=False, raster_spans=False, runtime_layout=None, video_mode="standard", generated_dsp_math=False):
+                 itcm_executor=False, hdma_plan=False, raster_spans=False, runtime_layout=None, video_mode="standard", generated_dsp_math=False, race_lcd="single"):
     if bank_fast_bus == 2 and fast_bus != 2:
         raise ValueError("bank fast bus 2 requires runtime fast bus 2")
     work.mkdir(parents=True, exist_ok=True)
@@ -423,6 +423,14 @@ def prepare_core(upstream, generated, work, *, stock, apu_mode, resident_rom, ho
     if tile0_repeat and video_mode not in ("standard", "indexed"):
         raise ValueError("Tile-zero fill requires indexed or standard video")
     env["SNESDS_CFLAGS"] += video_flags(video_mode)
+    if race_lcd != "single":
+        if dual_screen or not stock or video_mode != "indexed" or not tile0_repeat:
+            raise ValueError("Race LCDs require stock indexed hardware video with tile-zero fill")
+        env["SNESDS_CFLAGS"] += " -DSNESDS_ARM7_PCM_BANK_D=1"
+        if race_lcd in ("dual", "crop"):
+            env["SNESDS_CFLAGS"] += " -DSNESDS_VIDEO_SPLIT_LCD=1 -DSNESDS_STATS=0"
+            if race_lcd == "crop":
+                env["SNESDS_CFLAGS"] += " -DSMK_CROP_LCD=1"
     if itcm_executor:
         if not (packed_asset and itcm and resident_ir and bank_fast_bus == 2 and not resident_rom):
             raise ValueError("ITCM executor requires fast resident IR and bank fast bus 2")
@@ -498,7 +506,7 @@ def link_arm9(work, env, *, link_only, scene_sizing):
 def pack(upstream, generated, work, jobs, stock, replay, embedded, apu_mode, resident_rom, hot_arm,
          fast_bus, shipping, block_trace, itcm, tuning, projection, tile0_repeat, native_commands, packed_asset, resident_ir, dual_screen, hybrid_ir=False, packed_speed=False, bank_fast_bus=None, dsp_hot_arm=False,
          hirom_fast=True, dsp_word_access=True, hdma_word_writes=True, thumb_size_executor=False,
-         itcm_executor=False, hdma_plan=False, raster_spans=False, runtime_layout=None, video_mode="standard", link_only=False, generated_dsp_math=False, scene_sizing=False):
+         itcm_executor=False, hdma_plan=False, raster_spans=False, runtime_layout=None, video_mode="standard", link_only=False, generated_dsp_math=False, scene_sizing=False, race_lcd="single"):
     env = prepare_core(upstream, generated, work, stock=stock, apu_mode=apu_mode,
                        resident_rom=resident_rom, hot_arm=hot_arm, fast_bus=fast_bus, shipping=shipping,
                        block_trace=block_trace, itcm=itcm, tuning=tuning, projection=projection,
@@ -507,7 +515,7 @@ def pack(upstream, generated, work, jobs, stock, replay, embedded, apu_mode, res
                        dsp_hot_arm=dsp_hot_arm, hirom_fast=hirom_fast, dsp_word_access=dsp_word_access,
                        hdma_word_writes=hdma_word_writes, itcm_executor=itcm_executor, hdma_plan=hdma_plan,
                        raster_spans=raster_spans, runtime_layout=runtime_layout, video_mode=video_mode,
-                       generated_dsp_math=generated_dsp_math)
+                       generated_dsp_math=generated_dsp_math, race_lcd=race_lcd)
     if thumb_size_executor and itcm_executor:
         raise ValueError("ITCM executor and Thumb size executor select different instruction sets")
     if thumb_size_executor and not resident_ir:
@@ -557,6 +565,7 @@ def pack(upstream, generated, work, jobs, stock, replay, embedded, apu_mode, res
         "itcm_bytes": addresses["__itcm_end"] - addresses["__itcm_start"],
         "mode7_tile0_repeat": tile0_repeat,
         "video_mode": video_mode,
+        "race_lcd": race_lcd,
         "arm7_local_irq": env.get("SNESDS_ARM7_LOCAL_IRQ") == "1",
         "arm7_flags": env.get("SNESDS_ARM7_CFLAGS", "").split(),
         "video_flags": env["SNESDS_CFLAGS"].split(),

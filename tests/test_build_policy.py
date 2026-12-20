@@ -897,6 +897,32 @@ class BuildPolicyTests(unittest.TestCase):
         self.assertEqual(normal.experimental_extra_phase_limit, 512)
         self.assertFalse(can_reuse_reference(normal))
 
+    def test_race_lcd_preserves_the_stock_core(self):
+        _, stock = parse_scene_args([])
+        self.assertEqual(stock.race_lcd, 'single')
+        with TemporaryDirectory() as tmp, patch('subprocess.check_output', return_value=b'SMK_BANK_FAST_BUS=2\0SNESDS_RUNTIME_DEFS=\0'):
+            root = Path(tmp)
+            (root/'ir.bin').touch()
+            for mode in ('single', 'vram', 'dual', 'crop'):
+                _, args = parse_scene_args(['--race-lcd', mode])
+                self.assertEqual(vars(args), dict(vars(stock), race_lcd=mode))
+                env = build_nds.prepare_core(
+                    root, root/'gen', root/'work', stock=True, apu_mode='upload', resident_rom=False,
+                    hot_arm=1, fast_bus=2, shipping=True, block_trace='latest', itcm=True, tuning=False,
+                    projection=True, tile0_repeat=True, packed_asset=root/'ir.bin', resident_ir=True, bank_fast_bus=2,
+                    dual_screen=False, hdma_plan=True, raster_spans=True, video_mode='indexed', race_lcd=mode)
+                flags = env['SNESDS_CFLAGS'].split()
+                self.assertEqual('-DSNESDS_ARM7_PCM_BANK_D=1' in flags, mode != 'single')
+                self.assertEqual('-DSNESDS_VIDEO_SPLIT_LCD=1' in flags, mode in ('dual', 'crop'))
+                self.assertEqual('-DSMK_CROP_LCD=1' in flags, mode == 'crop')
+                self.assertNotIn('-DSNESDS_VIDEO_DUAL_SCREEN=1', flags)
+                for flag in ('VIDEO_M7_TILE0', 'SCANOUT_SPANS', 'ARM7_LOCAL_IRQ', 'VIDEO_SPARSE_UPDATES'):
+                    self.assertIn('-DSNESDS_' + flag + '=1', flags)
+                self.assertIn('-DSNESDS_ARM7_INPUT_LINE=224', env['SNESDS_ARM7_CFLAGS'])
+        for bad in (['--no-tile0-repeat'], ['--video-mode', 'standard'], ['--profile', 'baseline']):
+            with patch('sys.stderr'), self.assertRaises(SystemExit):
+                parse_scene_args(['--race-lcd', 'dual', *bad])
+
     def test_video_presets_only_change_shared_renderer_options(self):
         _, stock = parse_scene_args([])
         for mode in ('standard', 'indexed', 'sparse', 'affine'):

@@ -8,6 +8,15 @@
 #include "snesds.h"
 #include "snesds_replay.h"
 #include "snesds_shared.h"
+#if SNESDS_VIDEO_SPLIT_LCD
+#include "snesds_split.h"
+#include "race_lcd.h"
+#if !SMK_CROP_LCD
+#include <nds/arm9/input.h>
+#include "race_options.h"
+static SmkRaceOptions s_race_options;
+#endif
+#endif
 #include "snesrecomp/game/bootstrap.h"
 #include "snesrecomp/game/cpu.h"
 #include "snesrecomp/game/generated_support.h"
@@ -37,6 +46,17 @@ static void *s_host_sp, *s_game_sp;
 static SnesDsReplay s_replay;
 extern bool g_fail;
 
+#if SNESDS_VIDEO_SPLIT_LCD
+bool SnesDs_SplitViews(SnesDsViews *views)
+{
+#if SMK_CROP_LCD
+    return SmkRaceViews(g_ram, views);
+#else
+    return SmkOptionsViews(&s_race_options, g_ram, views);
+#endif
+}
+#endif
+
 volatile uint32_t g_smk_frame;
 volatile uint32_t g_smk_nmis;
 volatile uint32_t g_smk_irqs;
@@ -51,6 +71,9 @@ static void ReportFailure(unsigned code, const char *reason, const SrRunnerEvent
     g_smk_last_pc = event ? event->pc24 : s_resume_pc;
     if (event) g_smk_dispatch_source = event->source_pc24;
 
+#if SNESDS_VIDEO_SPLIT_LCD
+    SnesDs_VideoHalt();
+#endif
     // The stats panel leaves only two scrollable lines. Give the report
     // the whole bottom screen so the platform's abort footer cannot erase it.
     consoleSetWindow(NULL, 0, 0, 32, 24);
@@ -306,6 +329,14 @@ static uint32_t Pad(uint32_t live, uint32_t frame)
     // The trace hotkey is read separately from the physical buttons.
     const uint32_t trace_keys = (1u << 10) | (1u << 11) | (1u << 2);
     if ((live & trace_keys) == trace_keys) live &= ~trace_keys;
+#endif
+#if SNESDS_VIDEO_SPLIT_LCD && !SMK_CROP_LCD
+    // The host already scans the SDK packet once per guest frame.
+    if ((keysDown() & KEY_TOUCH) && SmkRaceActive(g_ram)) {
+        touchPosition pen;
+        touchRead(&pen);
+        SmkRaceTap(&s_race_options, pen.px, pen.py);
+    }
 #endif
     return SnesDs_ReplayPad(&s_replay, frame, live);
 }
