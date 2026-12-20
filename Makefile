@@ -19,7 +19,7 @@ GUEST_OPT ?= O2
 DROP_UNREACHED ?= $(if $(GUEST_OPT),1,0)
 FIT ?= $(if $(GUEST_OPT),1,0)
 TILE0_REPEAT ?= 1
-RACE_LCD ?= single
+RACE_LCD ?= dual
 SCRIPT_CALLS ?= 0
 GAME_HLE ?= 1
 STARTUP_UPLOAD ?= $(if $(filter 0,$(GAME_HLE)),scalar,manual)
@@ -65,7 +65,7 @@ run: debug
 clean:
 	@rm -rf build/.nds-tmp build/go-cache
 	@rm -f build/debug/SMKDS.nds build/debug/SMKDS.build.json build/debug/SMKDS.arm9.nm build/debug/SMKDS.arm7.nm build/debug/build.log \
-		build/release/SMKDS-v0.2.0.zip build/release/SMKDS.nds.sha256 \
+		build/release/SMKDS-v0.3.0.zip build/release/SMKDS.nds.sha256 \
 		build/release/SMKDS.nds build/release/SMKDS.build.json build/release/SMKDS.arm9.nm build/release/build.log
 
 help:
@@ -75,8 +75,8 @@ help:
 	@echo 'make clean      Clear Make outputs. Use make rebuild for a clean release.'
 	@echo 'Options: JOBS=8 MELONDS=/path/to/melonds-stock GUEST_OPT=O2 (default), O3 or empty for legacy'
 	@echo 'Options: DROP_UNREACHED=1 FIT=1 (both default to 0 with empty GUEST_OPT)'
-	@echo 'RACE_LCD=single (default), vram (bank test), dual (native sprites) or crop (96 rows). See BUILDING.md.'
-	@echo 'TILE0_REPEAT=1 fills out-of-bounds Mode 7 pixels when requested. Set 0 for comparison.'
+	@echo 'RACE_LCD=dual (default), single (original layout), vram (bank test) or crop (96 rows). See BUILDING.md.'
+	@echo 'TILE0_REPEAT=1 fills out-of-bounds Mode 7 pixels when requested. Compare with RACE_LCD=single TILE0_REPEAT=0.'
 	@echo 'Debug only: GAME_HLE=0 uses decoded game routines and scalar uploads'
 	@echo 'Debug only: STARTUP_UPLOAD=manual (with hooks), scalar or auto'
 	@echo 'Debug only: SCRIPT_CALLS=1 for configured scripts or auto for discovery (default 0)'

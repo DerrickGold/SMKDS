@@ -1,30 +1,29 @@
-# SMKDS v0.2.0
+# SMKDS v0.3.0
 
-This release fixes a crash when loading Ghost Valley 1, the third race
-of the Mushroom Cup. The compiler now finds two sprite routines reached
-through a distance table. The port also supplies missing Bowser Castle
-object and course sound callbacks. Both build profiles check the linked
-cartridge against the course tables before packaging.
+The race now fills the **top screen** on the original Nintendo DS and DS
+Lite. The course map runs on the **touchscreen**. Press **X** to check
+behind you, then press it again to bring back the map.
 
-If the game halts, the bottom screen now shows the cup, round, track
-and SNES addresses. Please include a photo in your report.
+## What's new
 
-## Upgrading
+- **Dual is the default.** The forward and rear cameras show more sky and road while keeping the karts at their original proportions. Course-specific scenery extends the horizon, including Rainbow Road's stars and Bowser Castle's arches.
+- **Race Options** is available from the title screen. Tap the lower view during a race to change the HUD, adjust volume, switch layouts, check performance or turn off the lower screen. Press Start first to pause. Tap a dark screen to wake it.
+- **Single** puts both original views on the top screen. Choose **Return to dual views** to switch back.
+- **1P Game** is the only player-count option. The game can no longer get stuck waiting for a second controller.
+- **A loading bar** tracks the initial audio transfer. The ARM7 mixer silences the stuck note during sound loading and restores the selected volume when playback resumes.
+- **Race fixes** remove the black strip in the rear camera and a brief sprite flash during the countdown. If the game halts, the lower screen automatically shows diagnostics, even if it was turned off.
 
-Replace `SMKDS.nds` and keep your existing `smk.sfc`. The controls and
-4 MiB DS and DS Lite requirements are unchanged.
+## Install or upgrade
 
-## Installation
+Extract **SMKDS-v0.3.0.zip**. Copy **SMKDS.nds** and your own headerless
+US v1.0 game dump named **smk.sfc** into the same directory on a
+DLDI-compatible flashcart. If you're upgrading, replace just `SMKDS.nds`.
+If your launcher omits the cartridge path, put `smk.sfc` at the card root.
 
-Extract **SMKDS-v0.2.0.zip**. Copy **SMKDS.nds** and your own headerless
-US version 1.0 ROM named **smk.sfc** into the same directory on a
-DLDI-compatible flashcart. The player needs no separate DSP-1 file.
-If your launcher omits the cartridge path, put the ROM at the card root.
-Select **1P GAME** to start.
-
-The required game dump is 524,288 bytes with SHA-256
+The game dump must be 524,288 bytes with SHA-256
 `2ada8919688087be60a6a48cace8f877add60c45d2e5d09e2442faa55be62a49`.
-The download excludes the game ROM and DSP-1 firmware dumps.
+The download excludes the game ROM and DSP-1 firmware dumps. You only
+need the DSP-1 file when building from source.
 
 The separate **SMKDS.nds.sha256** covers the ZIP and the extracted
 cartridge. With all three files together, run `shasum -a 256 -c SMKDS.nds.sha256`
@@ -32,35 +31,37 @@ on macOS or `sha256sum -c SMKDS.nds.sha256` on Linux.
 
 ## Verification
 
-The release player ran from a virtual flashcart with only `smk.sfc` on
-the card. Tests used the timed melonDS interpreter with JIT off and
-4 MiB of RAM. This build still needs a physical DS test.
+The dual-screen development build was tested on a physical DS.
+The external-ROM release player ran on a virtual flashcart in melonDS
+with 4 MiB of RAM, timed ARM9 caches and the JIT disabled.
 
-- The two 50cc Mushroom Cup replays completed Mario Circuit 1 and loaded
-  Donut Plains 1. Each matched all 9,296 work RAM checkpoints for its
-  camera view and all 1,024 DSP-1 math table words.
-- A separate accelerated test selected Donut Plains 1 and advanced lap
-  counters in the emulator. The game processed results, advanced to
-  Ghost Valley 1 and continued racing. Direct course checks also reached
-  racing in rounds three, four and five. A full cup still needs testing.
-- Clearing just the `$80:BC93` callback in emulator RAM reproduced the
-  original `exit(43947)`. The new error screen identified the jump from
-  `$80:C322`. The released cartridge contains the callback.
+The release build checked 1,024 DSP-1 math table entries and all 99
+sprite slots, six object states and 36 sound slots in the course tables.
 
-| Mario Circuit 1 view | Game updates per second | Extra display refreshes |
+Two 50cc Mushroom Cup runs completed Mario Circuit 1 and loaded
+Donut Plains 1. Both used the live 1P menu. After it closed, each run
+matched all 9,042 reference memory samples for its camera view, from
+game frame 255 through 9,296.
+
+| Lower screen | Game updates per second | Extra display refreshes |
 |---|---:|---:|
-| Map | 59.82 | 1 |
-| Rear view | 59.78 | 4 |
+| Course map | 59.83 | 0 |
+| Rear view | 59.82 | 1 |
 
-Timing covers 5,658 updates between game boundaries 1,650 and 7,308.
-The rear-view replay pressed X at 1,570. The following 1,988 updates,
-including results and loading, averaged 54.36 per second in both runs.
+These emulator measurements cover 5,658 updates on Mario Circuit 1
+between frames 1,650 and 7,308. The rear-view run pressed X at frame
+1,570. The next 1,988 updates, including results and loading, averaged
+54.43 per second in both runs. Hardware timing varies by flashcart.
+
+A separate touchscreen run checked Modern UI, volume, Single layout,
+screen off, wake and returning to dual views.
 
 ## Limitations
 
-- This is an experimental single-player port. Records and progress are temporary.
-- The screenshots show v0.1.0 in melonDS. Earlier hardware tests showed slowdowns in rear view.
-- The two 96-line views crop the SNES image. Color windows and some course edges can differ. Other cups and a full playthrough still need testing.
+This is a single-player preview. Settings, records and progress reset
+on restart. The longer view does not change collisions or how far away
+objects appear. Other cups and a full playthrough still need testing.
 
-Please include the course, driver, camera view and hardware or emulator
-when reporting an issue. Do not attach game or firmware files.
+If you encounter a problem, report the course, driver, camera, screen
+layout and hardware or emulator. A photo of the lower screen helps
+diagnose a halt. Please do not attach game or firmware files.

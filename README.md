@@ -1,38 +1,46 @@
 # SMKDS
 
-An experimental port of *Super Mario Kart* to the original Nintendo DS and
-DS Lite. It runs in 4 MiB of RAM. The top screen shows the race and course
-map together. Press **X** to swap the map for a rear view. The lower screen
-shows performance and memory use.
+Play *Super Mario Kart* on an original Nintendo DS or DS Lite with 4 MiB
+of RAM. **v0.3.0** gives the race the entire top screen. Press **X** to
+switch the lower screen between the course map and a live rear view.
 
-[Download v0.2.0](https://github.com/DerrickGold/SMKDS/releases/tag/v0.2.0) · [Release notes](RELEASE.md) · [Build guide](https://github.com/DerrickGold/SMKDS/blob/main/BUILDING.md)
+[Releases](https://github.com/DerrickGold/SMKDS/releases) · [What's new in v0.3.0](RELEASE.md) · [Build guide](https://github.com/DerrickGold/SMKDS/blob/main/BUILDING.md)
 
-| Title | Driver selection | Mario Circuit 1 |
+| Course map | Rear view with Modern UI | Race Options |
 |:---:|:---:|:---:|
-| ![Title screen](screenshots/title.png) | ![Driver selection grid](screenshots/drivers.png) | ![Grand Prix race with the map below](screenshots/race.png) |
+| ![Donut Plains 1 above the course map and driver markers](screenshots/race.png) | ![Mario Circuit 1 with the forward and rear cameras on separate screens](screenshots/both-screens.png) | ![The touch panel below the race with Modern UI enabled](screenshots/options.png) |
 
-[See rear view and the lower performance panel](screenshots/both-screens.png).
-These native-resolution screenshots are from v0.1.0 in melonDS. The counters show
-emulator performance. Real hardware can run slower, especially with the
-rear view active.
+<details>
+<summary>Title, driver selection and Single layout</summary>
 
-**v0.2.0** fixes a crash when the Mushroom Cup advances from Donut
-Plains 1 to Ghost Valley 1. To upgrade, replace `SMKDS.nds` and keep
-your existing `smk.sfc`.
+| 1P Game | Driver selection | Single layout |
+|:---:|:---:|:---:|
+| ![The title menu with 1P Game selected](screenshots/title.png) | ![Driver selection with Race Options below](screenshots/drivers.png) | ![Both views on the top screen with controls below](screenshots/single.png) |
+
+</details>
+
+Captured in melonDS from the v0.3.0 release player. Each image shows both
+256 × 192 screens at native resolution.
 
 ## Play on a DS
 
-1. Extract **`SMKDS-v0.2.0.zip`** and copy **`SMKDS.nds`** to a DLDI-compatible flashcart.
-2. Put your own headerless US v1.0 cartridge dump beside it as **`smk.sfc`**. That’s the only extra file you need to play.
-3. Launch **`SMKDS.nds`**, allow time for sound to load, then choose **1P GAME** and **MARIOKART GP**. Only one controller is connected.
+**Upgrading?** Replace `SMKDS.nds` and keep your existing `smk.sfc`.
 
-Check that `smk.sfc` is **524,288 bytes**. Its SHA-256 should be
-`2ada8919688087be60a6a48cace8f877add60c45d2e5d09e2442faa55be62a49`.
+1. Extract `SMKDS-v0.3.0.zip` and copy **`SMKDS.nds`** to a DLDI-compatible flashcart.
+2. Put your own headerless US v1.0 game dump beside it as **`smk.sfc`**. This is the only additional file needed to play.
+3. Launch `SMKDS.nds`. Allow time for audio to load, then press **B** or **Start** to confirm **1P GAME**.
 
 If the launcher omits the cartridge path, put `smk.sfc` at the card root.
-The copy beside the cartridge takes priority. An emulator needs a DLDI
-card mounted with the same file. Opening the release cartridge alone is
-insufficient.
+The copy beside the cartridge takes priority. In an emulator, mount a
+DLDI card containing the same file.
+
+<details>
+<summary>Check your game dump</summary>
+
+The file should be 524,288 bytes. Its SHA-256 should be
+`2ada8919688087be60a6a48cace8f877add60c45d2e5d09e2442faa55be62a49`.
+
+</details>
 
 ## Controls
 
@@ -43,24 +51,38 @@ insufficient.
 | Y | Brake |
 | A | Use an item |
 | L or R | Hop and drift |
-| X | Toggle map and rear view |
+| X | Switch between the course map and rear view |
 | Start | Pause or resume |
 
-## What to expect
+### Race Options
 
-- This is a single-player preview. Records and progress do not persist across launches.
-- The port crops each half of the SNES picture to 96 lines. The course uses hardware Mode 7 rendering with tile-zero fill at the edges. Some color effects and track edges can differ from the SNES.
-- The [release notes](RELEASE.md) describe the tested races and course transitions. Other drivers, later cups and a full playthrough still need testing. An unhandled code path can halt the game.
+Set up the lower screen before a race, or tap the map or rear view to
+open the panel while driving. **Opening the panel does not pause the race.**
+Press Start first if you want to stop.
 
-When [reporting an issue](https://github.com/DerrickGold/SMKDS/issues), include
-your DS model and flashcart or emulator, the cup, course, driver and camera
-view. A photo of both screens helps. Please keep ROMs and firmware out of
-reports.
+- **Modern UI** moves the item box to the upper left and the lives and coins to the lower left.
+- **Screen layout** switches between Dual and Single. Single puts both views on the top screen, as in v0.2.0.
+- **Volume** adjusts ARM7 audio from 0 to 10. Hold either button to repeat.
+- **Debug** shows live performance and memory statistics. **Screen off** turns off the lower LCD and backlight. Tap the screen to return from either mode.
+- **Back to views** restores the map or rear view during a race. From Single, tap **Return to dual views**.
+
+## Compatibility
+
+This is an experimental single-player port. Settings, records and progress
+last until reset. The extended view preserves sprite proportions, but
+objects can still appear at the original draw distance. Some effects and
+track edges can differ from the SNES game. See the [release notes](RELEASE.md)
+for test coverage.
+
+When [reporting an issue](https://github.com/DerrickGold/SMKDS/issues),
+include your DS model and flashcart or emulator, the cup, course, driver
+and camera view. If the game halts, a photo of the lower screen helps.
+Please keep ROMs and firmware out of reports.
 
 ## Build from source
 
-Install Go 1.27.4 or newer, Python 3.10+, a host C compiler, GNU Make and BlocksDS through
-Wonderful. Follow the [build guide](https://github.com/DerrickGold/SMKDS/blob/main/BUILDING.md)
+Install Go 1.27.4 or newer, Python 3.10+, a host C compiler, GNU Make and
+BlocksDS through Wonderful. Follow the [build guide](https://github.com/DerrickGold/SMKDS/blob/main/BUILDING.md)
 for setup and optional checks.
 
 ```sh

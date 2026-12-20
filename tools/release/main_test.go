@@ -6,9 +6,11 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
+	"image/png"
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 )
 
@@ -137,5 +139,45 @@ func TestPlayerArchive(t *testing.T) {
 		if err != nil || bytes.Contains(data, rom) || (file.Name == player && !bytes.Equal(data, img)) {
 			t.Fatal(file.Name, err)
 		}
+	}
+}
+
+// Validate the real release docs separately from the synthetic cartridge.
+func TestReleaseDocumentation(t *testing.T) {
+	read := func(name string) []byte {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join("..", "..", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	for _, name := range []string{"README.md", "RELEASE.md", "BUILDING.md"} {
+		if !bytes.Contains(read(name), []byte(bundle)) {
+			t.Errorf("%s should name %s", name, bundle)
+		}
+	}
+
+	// Every image in the offline README must be in the ZIP and vice versa.
+	links := regexp.MustCompile(`\]\((screenshots/[^)]+\.png)\)`)
+	images := make(map[string]bool)
+	for _, match := range links.FindAllSubmatch(read("README.md"), -1) {
+		images[string(match[1])] = true
+	}
+	for _, f := range files {
+		if filepath.Ext(f.name) != ".png" {
+			continue
+		}
+		if !images[f.name] {
+			t.Errorf("%s is missing from the README", f.name)
+		}
+		delete(images, f.name)
+		cfg, err := png.DecodeConfig(bytes.NewReader(read(f.source)))
+		if err != nil || cfg.Width != 256 || cfg.Height != 384 {
+			t.Errorf("%s should show both DS screens, got %dx%d (%v)", f.name, cfg.Width, cfg.Height, err)
+		}
+	}
+	for name := range images {
+		t.Errorf("%s is missing from the ZIP manifest", name)
 	}
 }

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 GAME = Path(__file__).resolve().parents[1]
-INCLUDE = Path(os.environ.get("SMK_UPSTREAM", GAME.parent))/"snesrecomp-nds/include"
+INCLUDE = Path(os.environ.get("SMK_UPSTREAM", GAME))/"snesrecomp-nds/include"
 
 
 class SkyTests(unittest.TestCase):

@@ -16,7 +16,7 @@ import (
 const (
 	releaseDir = "build/release"
 	player     = "SMKDS.nds"
-	bundle     = "SMKDS-v0.2.0.zip"
+	bundle     = "SMKDS-v0.3.0.zip"
 )
 
 // The packaging ceiling is 24 KiB. The scene linker also checks each image
@@ -117,6 +117,8 @@ var files = []struct{ name, source string }{
 	{"screenshots/drivers.png", "screenshots/drivers.png"},
 	{"screenshots/race.png", "screenshots/race.png"},
 	{"screenshots/both-screens.png", "screenshots/both-screens.png"},
+	{"screenshots/options.png", "screenshots/options.png"},
+	{"screenshots/single.png", "screenshots/single.png"},
 	{"licenses/snesrecomp-go.txt", "snesrecomp-go/LICENSE"},
 	{"licenses/snesrecomp-nds.txt", "snesrecomp-nds/LICENSE"},
 	{"licenses/Snaggletooth.txt", "snesrecomp-go/runtime/licenses/Snaggletooth-LICENSE.txt"},

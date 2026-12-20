@@ -1,4 +1,4 @@
-"""Host checks for the optional standalone platform and SMK camera policy."""
+"""Host checks for the DS platform and SMK camera policy."""
 import os
 from pathlib import Path
 import subprocess
@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 GAME = Path(__file__).resolve().parents[1]
-UPSTREAM = Path(os.environ.get("SMK_UPSTREAM", GAME.parent))
+UPSTREAM = Path(os.environ.get("SMK_UPSTREAM", GAME))
 INCLUDE = UPSTREAM/"snesrecomp-nds/include"
 
 

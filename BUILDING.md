@@ -7,7 +7,7 @@ in this checkout, including its Go cache, generated sources and scratch files.
 ## Setup
 
 1. Install GNU Make, Bash, a host C11 compiler available as `cc`, Python 3.10 or later, Go 1.27.4 or later, and the BlocksDS SDK with Wonderful’s ARM toolchain. The default root is `/opt/wonderful`. Set `WONDERFUL_TOOLCHAIN` before invoking Make if it lives elsewhere.
-2. Run `git submodule update --init --recursive`. The gitlinks select the tested [compiler](https://github.com/DerrickGold/snesrecomp-go/tree/1e2d28abc35482dd224443dc5d8549fff5703e76) and [DS platform](https://github.com/DerrickGold/snesrecomp-nds/tree/f819ea845e1ae32be29eb2d5af13db3bc8e9fe0e).
+2. Run `git submodule update --init --recursive`. The gitlinks select the tested [compiler](https://github.com/DerrickGold/snesrecomp-go/tree/b30ee72e0fd0cc5dba82fb9f120bd3850d33561f) and [DS platform](https://github.com/DerrickGold/snesrecomp-nds/tree/cf85b2ed17b59c39627cce7feca8e34e01ab979b).
 3. Place your own `smk.sfc` and `dsp1.bin` at the project root. The build checks both files before generation.
 
 | Input | Size | SHA-256 |
@@ -36,15 +36,12 @@ You can also open the debug cartridge in a DS emulator directly.
 For the release cartridge, mount a DLDI card with
 `smk.sfc` at its root. Use the release image to check the actual loading path.
 
-## Experimental race LCDs
+## Race screens
 
-The default remains `RACE_LCD=single`. The opt-in hardware layouts require
-the standalone platform with split LCD support. The pinned platform still
-builds the single-screen cartridge. From the SMKDS root, run
-
-```sh
-SMK_UPSTREAM="$PWD/.." make debug RACE_LCD=dual
-```
+Both `make release` and `make debug` default to `RACE_LCD=dual` with the
+pinned submodules. To use the previous layout, choose **Single** on the
+touchscreen. To build the old renderer for comparison, run
+`make debug RACE_LCD=single`.
 
 Select 1P GAME and a Grand Prix. The top LCD carries the forward camera
 and HUD. X switches the bottom LCD between the course map and rear view.
@@ -89,9 +86,9 @@ The scalar and automatic upload experiments bypass the manual progress
 callback. Stock packet uploads use the platform's guarded multibyte IPL
 handshake where available. Other transfers keep their usual polling path.
 
-With the standalone DS mixer at `cf85b2e`, the logo can stay quiet
-while the next sound bank loads. ARM7 processes the sound commands
-throughout the transfer and restores volume once it has a full mixer tick.
+The logo stays quiet while the next sound bank loads. ARM7 processes
+the sound commands throughout the transfer and restores volume once
+it has a full mixer tick.
 
 Live DS play has one controller. The title's player-count panel shows
 only **1P GAME**. Press B or Start to confirm. Up, Down and Select work
@@ -142,9 +139,8 @@ object range or change collisions. The port admits kart, countdown
 and rescue parts into the extra sky while excluding parked entries
 and splash effects. Other objects retain their source clipping.
 
-The dual build selects `rom-rrip` for the 54-slot ROM cache. This
-requires the standalone platform with `SNESDS_ROM_RRIP` support. The
-other layouts retain `rom-index` (LRU). The scene builder accepts
+The dual build selects `rom-rrip` for the 54-slot ROM cache. The other
+layouts retain `rom-index` (LRU). The scene builder accepts
 `--experimental-runtime-layout rom-index` for a dual-screen control.
 Check `scene_profile.runtime_layout` in the build manifest. Both layouts
 use 4 KiB pages. Changing the layout in Race Options leaves the cache
@@ -160,7 +156,7 @@ These settings leave the guest compiler, HLE, IRQ timing, ARM7 input
 and tile-zero fill in the stock configuration. Look for
 `features.race_lcd` and `features.video_flags` in the build manifest.
 Use the same recording and both camera checks below for every comparison.
-The experimental layouts need physical DS testing before release.
+Test the external-ROM cartridge on a flashcart to check loading times on hardware.
 
 ## What runs where
 
@@ -193,7 +189,7 @@ original program dump and complete raw data region.
 
 ### Defaults and experiments
 
-Both targets use `GUEST_OPT=O2 DROP_UNREACHED=1 FIT=1 TILE0_REPEAT=1`
+Both Make targets use `RACE_LCD=dual GUEST_OPT=O2 DROP_UNREACHED=1 FIT=1 TILE0_REPEAT=1`
 with the native game hooks and manual startup upload. The compiler applies
 guest optimizations before packing. The DS `fit` tool uses the program
 report, trial ELF, relocations and linker map to choose fast-memory
@@ -206,7 +202,7 @@ The symbol map beside the cartridge is for local testing.
 | `GUEST_OPT=O3` | Try additional loop and fill optimizations. |
 | `DROP_UNREACHED=0` | Retain additional CPU-width variants for dispatch diagnosis. |
 | `FIT=0` | Disable automatic fast-memory placement. |
-| `TILE0_REPEAT=0` | Compare the renderer without out-of-bounds tile fill. |
+| `RACE_LCD=single TILE0_REPEAT=0` | Compare the original renderer without out-of-bounds tile fill. |
 | `make debug GAME_HLE=0` | Disable hand-written race replacements and use scalar startup transfers. DSP-1 device acceleration stays on. |
 | `make debug SCRIPT_CALLS=auto` | Exercise compiler discovery in place of the hand-written rear-view additions. Use `SCRIPT_CALLS=1` for the configured comparison. |
 
@@ -214,9 +210,9 @@ Some experimental combinations exceed the retail memory budget. The
 `observed/` files are dispatch targets used during generation. Keep them
 in the checkout. The final generation pass in `build/release/build.log`
 reports unresolved indirect sites and variants over the decode budget.
-The v0.2.0 release logged 834 unresolved indirect sites and four
-over-budget variants. These are static counts. They do not measure how
-often a player reaches those paths. An unhandled entry can stop execution
+The v0.3.0 release logged 834 unresolved indirect sites and four
+over-budget variants. These static counts do not measure how often a
+player reaches those paths. An unhandled entry can stop execution
 because there is no fallback CPU interpreter.
 
 ## Checks and release files
@@ -276,11 +272,11 @@ camera comparisons free of course and lap adjustments.
 For release, `tools/release` checks the retail memory layout and external
 ROM path, verifies the packed instructions and scene archive in NitroFS,
 and rejects embedded dumps and diagnostic builds. It packages an explicit
-list of files. The shareable artifacts are `SMKDS-v0.2.0.zip` and
+list of files. The shareable artifacts are `SMKDS-v0.3.0.zip` and
 `SMKDS.nds.sha256`. Verify them together with the cartridge.
 
 ```sh
 cd build/release
 shasum -a 256 -c SMKDS.nds.sha256
-unzip -t SMKDS-v0.2.0.zip
+unzip -t SMKDS-v0.3.0.zip
 ```
