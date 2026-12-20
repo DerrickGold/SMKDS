@@ -481,10 +481,24 @@ def prepare_core(upstream, generated, work, *, stock, apu_mode, resident_rom, ho
     return env
 
 
+def link_arm9(work, env, *, link_only, scene_sizing):
+    # Reference images and provisional scene slots can exceed the boot
+    # budget. The scene builder checks the final ELF after fitting slots.
+    # Older library pins ignore this per-link setting.
+    link_env = dict(env, SNESDS_ARM9_PROVISIONAL="1" if link_only or scene_sizing else "0")
+    try:
+        subprocess.run(["sh", "snesds/tools/build_arm9.sh"], cwd=work, env=link_env, check=True)
+    except subprocess.CalledProcessError:
+        log = work / "build/game/link.log"
+        if log.is_file():
+            print(log.read_text(), flush=True)
+        raise
+
+
 def pack(upstream, generated, work, jobs, stock, replay, embedded, apu_mode, resident_rom, hot_arm,
          fast_bus, shipping, block_trace, itcm, tuning, projection, tile0_repeat, native_commands, packed_asset, resident_ir, dual_screen, hybrid_ir=False, packed_speed=False, bank_fast_bus=None, dsp_hot_arm=False,
          hirom_fast=True, dsp_word_access=True, hdma_word_writes=True, thumb_size_executor=False,
-         itcm_executor=False, hdma_plan=False, raster_spans=False, runtime_layout=None, video_mode="standard", link_only=False, generated_dsp_math=False):
+         itcm_executor=False, hdma_plan=False, raster_spans=False, runtime_layout=None, video_mode="standard", link_only=False, generated_dsp_math=False, scene_sizing=False):
     env = prepare_core(upstream, generated, work, stock=stock, apu_mode=apu_mode,
                        resident_rom=resident_rom, hot_arm=hot_arm, fast_bus=fast_bus, shipping=shipping,
                        block_trace=block_trace, itcm=itcm, tuning=tuning, projection=projection,
@@ -505,13 +519,7 @@ def pack(upstream, generated, work, jobs, stock, replay, embedded, apu_mode, res
         subprocess.run(command, cwd=work, env=env, check=True)
 
     run("make", "-f", ROOT / "port/core.mk", f"-j{jobs}")
-    try:
-        run("sh", "snesds/tools/build_arm9.sh")
-    except subprocess.CalledProcessError:
-        log = work / "build/game/link.log"
-        if log.is_file():
-            print(log.read_text(), flush=True)
-        raise
+    link_arm9(work, env, link_only=link_only, scene_sizing=scene_sizing)
     if link_only:
         # This ELF is used only for its symbols, relocations and sizes.
         return

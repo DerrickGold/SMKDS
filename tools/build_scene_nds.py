@@ -422,7 +422,8 @@ def build_pages(build, upstream, generated_src, reference, report, replay, jobs,
 
         def link_resident():
             build_nds.pack(work_upstream, generated, work, jobs, replay=replay, embedded=embedded,
-                           native_commands=True, packed_speed=True, thumb_size_executor=thumb_size_executor, link_only=trial, **options)
+                           native_commands=True, packed_speed=True, thumb_size_executor=thumb_size_executor,
+                           link_only=trial, scene_sizing=True, **options)
             return symbols(elf)
 
         for attempt in range(3):

@@ -25,6 +25,15 @@ from nds_build_manifest import effective_policy, generation_evidence, itcm_repor
 
 
 class SceneHeapTests(unittest.TestCase):
+    def test_heap_check_only_deferred_for_reference_and_scene_links(self):
+        env = {'SNESDS_ARM9_PROVISIONAL': '1'}
+        for reference, sizing, expected in ((True, False, '1'), (False, True, '1'), (False, False, '0')):
+            with patch('build_nds.subprocess.run') as run:
+                build_nds.link_arm9(Path('.'), env, link_only=reference, scene_sizing=sizing)
+                self.assertEqual(run.call_args.kwargs['env']['SNESDS_ARM9_PROVISIONAL'], expected)
+                self.assertTrue(run.call_args.kwargs['check'])
+                self.assertEqual(env, {'SNESDS_ARM9_PROVISIONAL': '1'})
+
     def setUp(self):
         self.origin = scene.SCENE_END - 3 * 24 * 1024
         self.need = 240527 + 2056
